@@ -10,15 +10,16 @@ const DB={
   load(){try{return JSON.parse(localStorage.getItem(KEY))||{users:{}}}catch(e){return {users:{}}}},
   save(d){localStorage.setItem(KEY,JSON.stringify(d))}
 };
-let db=DB.load(), me=null;db.settings=Object.assign({},SETTINGS_DEFAULT,db.settings||{}); // me={id,hash,president}
+let db=DB.load(), me=null;db.content=db.content||{sections:[{id:"rules",title:"لوائح المبادرة",items:[{t:"لائحة الاختبارات",b:"لكل عضو امتحان واحد في كل مجال. الخروج من صفحة الاختبار يُعد محاولة غش ويُستبدل الامتحان. تُصحَّح الأسئلة المقالية بمعرفة رئيس المبادرة."}]},{id:"news",title:"الأخبار",items:[{t:"إطلاق موقع الاختبارات",b:"تم إطلاق موقع مبادرة صناع الأثر للاختبارات الإلكترونية."}]},{id:"about",title:"عن المبادرة",items:[{t:"مبادرة صناع الأثر",b:"رئيس المبادرة: محمد ربيع عبد الخالق."}]}]};db.qedit=db.qedit||{};db.settings=Object.assign({},SETTINGS_DEFAULT,db.settings||{}); // me={id,hash,president}
 function user(){return db.users[me.id]}
 // ---------- question bank ----------
 function bankFor(fid){
   const raw=(window.BANK_RAW&&BANK_RAW[fid])||"";const med=[],hard=[],essay=[];
-  raw.split("\n").map(l=>l.trim()).filter(Boolean).forEach(l=>{let p=l.split("|");
-    if(p[0]==="E"){if(p[1])essay.push({q:p[1],essay:true});return}
+  const ed=db.qedit[fid]||{};let n=0;
+  raw.split("\n").map(l=>l.trim()).filter(Boolean).forEach(l=>{let p=l.split("|");const id=n++;const o=ed[id];if(o&&o.del)return;
+    if(p[0]==="E"){const q=o?o.q:p[1];if(q)essay.push({q,essay:true,id});return}
     let h=false;if(p[0]==="H"){h=true;p=p.slice(1)}
-    const x={q:p[0],o:p.slice(1,5),a:+p[5]};if(x.o.length==4&&x.a>=0&&x.a<4)(h?hard:med).push(x)});
+    const x=o&&o.o?{q:o.q,o:o.o,a:o.a,id}:{q:p[0],o:p.slice(1,5),a:+p[5],id};if(x.o.length==4&&x.a>=0&&x.a<4){x.hard=h;(h?hard:med).push(x)}});
   return{med,hard,essay,ready:med.length>=5&&hard.length>=5&&essay.length>=ESSN};
 }
 function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -36,25 +37,25 @@ function closeModal(){$("#modal").classList.add("hidden")}
 window.closeModal=closeModal;
 function setNav(cur){
   nav.innerHTML="";
-  if(!me)return;
-  const items=me.president?[["dash","لوحة الرئيس"],["board","المتصدرين"]]:[["home","الاختبارات"],["profile","حسابي"],["board","المتصدرين"]];
+  if(!me||cur==="exam")return;
+  const items=me.president?[["menu","الرئيسية"],["dash",me.admin?"الإدارة":"لوحة الرئيس"],["board","المتصدرين"],["settings","الإعدادات"]]:[["menu","الرئيسية"],["home","الاختبارات"],["board","المتصدرين"],["profile","ملفي"],["settings","الإعدادات"]];
   items.forEach(([k,t])=>{const b=document.createElement("button");b.textContent=t;if(k===cur)b.className="on";b.onclick=()=>go(k);nav.appendChild(b)});
-  const o=document.createElement("button");o.textContent="خروج";o.onclick=logout;nav.appendChild(o);
 }
 function go(p,arg){if(active&&p!=="exam"){return}
-  setNav(p);({login,home,profile,board,dash,exam,result})[p](arg)}
+  setNav(p);({login,home,profile,board,dash,exam,result,menu,section,settings})[p](arg)}
 function logout(){if(active)return;localStorage.removeItem(SKEY);me=null;go("login")}
 // ---------- login ----------
 function login(){
   setNav();
-  app.innerHTML=`<div class="card hero"><h1>أهلاً بك في صناع الأثر</h1><p class="muted">اكتب الكود الخاص بك للدخول</p>
+  app.innerHTML=`<div class="card hero"><h1>صناع الأثر</h1><p class="muted">تسجيل الدخول إلى منصة الاختبارات<br>أدخل الكود الخاص بك</p>
   <input id="code" dir="ltr" maxlength="12" placeholder="الكود" autocomplete="off"><div class="err" id="err"></div>
-  <button class="btn" id="go">دخول</button></div>
+  <button class="btn" id="go">تسجيل الدخول</button></div>
   <div class="card"><h3>مجالات المبادرة</h3><div>${FIELDS.map(f=>`<span class="pill">${f.name}</span>`).join("")}</div></div>`;
   $("#go").onclick=async()=>{
     const c=$("#code").value.trim();if(!c)return;
     const h=await sha(c);
     if(h===PRESIDENT_HASH){me={id:"president",hash:h,president:true}}
+    else if(h===ADMIN_HASH){me={id:"admin",hash:h,president:true,admin:true}}
     else if(CODE_HASHES.includes(h)){me={id:h.slice(0,16),hash:h,president:false}}
     else{$("#err").textContent="الكود غير صحيح";return}
     localStorage.setItem(SKEY,JSON.stringify(me));
@@ -63,21 +64,37 @@ function login(){
   };
 }
 function afterLogin(){
-  if(me.president)return go("dash");
+  if(me.president)return go("menu");
   if(!user().name)return askName();
-  go("home");
+  go("menu");
 }
 function askName(){
   setNav();
   app.innerHTML=`<div class="card hero"><h2>اكتب اسمك الثلاثي الحقيقي</h2><p class="muted">اكتب اسمك الثلاثي الحقيقي، هيظهر في المتصدرين وعلى الأوسمة</p><input id="nm" placeholder="الاسم الثلاثي الحقيقي"><div class="err" id="nerr"></div><button class="btn" id="sv">حفظ</button></div>`;
-  $("#sv").onclick=()=>{const v=$("#nm").value.trim();if(v.split(/\s+/).filter(Boolean).length<3){$("#nerr").textContent="اكتب الاسم الثلاثي الحقيقي (3 أسماء على الأقل)";return}user().name=v;DB.save(db);go("home")};
+  $("#sv").onclick=()=>{const v=$("#nm").value.trim();if(v.split(/\s+/).filter(Boolean).length<3){$("#nerr").textContent="اكتب الاسم الثلاثي الحقيقي (3 أسماء على الأقل)";return}user().name=v;DB.save(db);go("menu")};
+}
+// ---------- menu ----------
+function menu(){
+  const secs=db.content.sections;
+  app.innerHTML=`<div class="card hero"><h1>القائمة الرئيسية</h1><p class="muted">رئيس المبادرة: محمد ربيع عبد الخالق</p></div><div class="grid">
+  ${me.president?"":'<button class="fld dark" data-go="home"><span class="n">›</span><span class="t">الاختبارات</span></button>'}
+  ${secs.map(x=>`<button class="fld" data-sec="${x.id}"><span class="n">›</span><span class="t">${esc(x.title)}</span></button>`).join("")}
+  ${me.president?"":'<button class="fld" data-go="profile"><span class="n">›</span><span class="t">ملفي الشخصي</span></button>'}
+  <button class="fld" data-go="board"><span class="n">›</span><span class="t">المتصدرين</span></button>${me.president?'<button class="fld dark" data-go="dash"><span class="n">›</span><span class="t">لوحة التحكم</span></button>':""}</div>`;
+  app.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go));
+  app.querySelectorAll("[data-sec]").forEach(b=>b.onclick=()=>go("section",b.dataset.sec));
+}
+function section(id){
+  const x=db.content.sections.find(z=>z.id===id);if(!x)return menu();
+  app.innerHTML=`<div class="card"><h2>${esc(x.title)}</h2>${x.items.length?x.items.map(i=>`<div class="card"><b>${esc(i.t)}</b><p style="white-space:pre-wrap">${esc(i.b)}</p></div>`).join(""):'<p class="muted">لا يوجد محتوى</p>'}<button class="btn sec" id="bk">رجوع</button></div>`;
+  $("#bk").onclick=()=>go("menu");
 }
 // ---------- home ----------
 function home(){
   const u=user();
   app.innerHTML=`<div class="card"><h2>أهلاً ${esc(u.name)} </h2><p class="muted">اختار مجالك وابدأ الاختبار. كل مجال له ${EXAMS} امتحان، وهتاخد امتحان واحد منهم (${MCQN} اختيار من متعدد + ${ESSN} مقالي). الخروج من الصفحة أثناء الاختبار يُعتبر غش.</p></div>
-  <div class="grid">${FIELDS.map(f=>{const done=u.attempts.find(a=>a.field===f.id);const ok=bankFor(f.id).ready;
-   return `<button class="fld ${done?"done":""}" style="background:${f.color}" data-f="${f.id}">${f.name}<small>${done?"تم التسليم":ok?"ابدأ":"قريباً"}</small></button>`}).join("")}</div>`;
+  <div class="grid">${FIELDS.map((f,fi)=>{const done=u.attempts.find(a=>a.field===f.id);const ok=bankFor(f.id).ready;
+   return `<button class="fld ${done?"done":""}" data-f="${f.id}"><span class="n">${String(fi+1).padStart(2,"0")}</span><span class="t">${f.name}</span><small>${done?"تم التسليم":ok?"ابدأ":"قريباً"}</small></button>`}).join("")}</div>`;
   app.querySelectorAll(".fld").forEach(b=>b.onclick=()=>startField(b.dataset.f));
 }
 function startField(fid){
@@ -114,7 +131,8 @@ function finish(){
   user().attempts.push(rec);DB.save(db);
   active=null;localStorage.removeItem(AKEY);setNav("result");result(rec);
 }
-function totalOf(a){return a.graded?a.mcq+a.graded.reduce((x,y)=>x+y,0):null}
+function mcqOf(a){return a.mcqOv?a.mcqOv.filter(Boolean).length:a.mcq}
+function totalOf(a){return a.graded?mcqOf(a)+a.graded.reduce((x,y)=>x+y,0):null}
 function released(){return !!db.settings.published}
 function result(rec){
   app.innerHTML=`<div class="card hero"><h2>تم تسليم الامتحان</h2><p>${F(rec.field).name}</p><p><b>في انتظار التصحيح، النتائج هتنزل ${esc(db.settings.announce)}</b></p><button class="btn" id="hm">رجوع للرئيسية</button></div>`;
@@ -145,10 +163,24 @@ function medalsHtml(u,canDl){
 }
 function profile(){
   const u=user();
-  app.innerHTML=`<div class="card"><h2>👤 ${esc(u.name)}</h2><p class="muted">الاختبارات المنجزة: ${u.attempts.length} من ${FIELDS.length}</p></div>
+  app.innerHTML=`<div class="card hero"><div class="avatar">${esc(u.name.trim()[0]||"؟")}</div><h2>${esc(u.name)}</h2><p class="muted">عضو في مبادرة صناع الأثر</p><div class="stats"><div><b>${u.attempts.length}</b><span>اختبارات</span></div><div><b>${u.medals.length}</b><span>أوسمة</span></div><div><b>${FIELDS.length-u.attempts.length}</b><span>متبقية</span></div></div></div>
   <div class="card"><h3>درجاتي</h3>${u.attempts.length?`<table><tr><th>المجال</th><th>الدرجة</th><th>الوقت</th></tr>${u.attempts.map(a=>`<tr><td>${F(a.field).name}</td><td>${released()&&a.graded?totalOf(a)+"/"+TOTAL:"في انتظار التصحيح"}</td><td>${fmt(a.time)}</td></tr>`).join("")}</table>`:'<p class="muted">لسه ما بدأتش أي اختبار</p>'}</div>
   <div class="card"><h3>أوسمتي</h3>${medalsHtml(u,true)}</div>`;
   app.querySelectorAll("[data-dl]").forEach(b=>b.onclick=()=>downloadMedal(u,u.medals[+b.dataset.dl]));
+}
+// ---------- settings ----------
+function applyPrefs(){const p=JSON.parse(localStorage.getItem("sanaa_prefs")||"{}");document.documentElement.style.fontSize=p.big?"18px":"16px"}
+function settings(){
+  const p=JSON.parse(localStorage.getItem("sanaa_prefs")||"{}");
+  const nm=me.president?(me.admin?"مدير الموقع":"رئيس المبادرة: محمد ربيع عبد الخالق"):user().name;
+  app.innerHTML=`<div class="card"><h2>الإعدادات</h2><div class="row"><div><b>${esc(nm)}</b><div class="muted">${me.president?"حساب إداري":"حساب عضو"}</div></div></div></div>
+  ${me.president?"":`<div class="card"><h3>الاسم الثلاثي</h3><input id="sn" value="${esc(user().name)}" style="text-align:right"><div class="err" id="se"></div><button class="btn sm" id="ssn">حفظ الاسم</button></div>`}
+  <div class="card"><h3>العرض</h3><label class="row"><span>تكبير الخط</span><input type="checkbox" id="bg" style="width:28px;height:28px" ${p.big?"checked":""}></label></div>
+  <div class="card"><h3>عن الموقع</h3><p class="muted">مبادرة صناع الأثر · منصة الاختبارات الإلكترونية<br>رئيس المبادرة: محمد ربيع عبد الخالق<br>الإصدار 1.0</p></div>
+  <button class="btn" id="lo">تسجيل الخروج</button>`;
+  $("#bg").onchange=e=>{localStorage.setItem("sanaa_prefs",JSON.stringify({big:e.target.checked}));applyPrefs()};
+  const sv=$("#ssn");if(sv)sv.onclick=()=>{const v=$("#sn").value.trim();if(v.split(/\s+/).filter(Boolean).length<3){$("#se").textContent="اكتب الاسم الثلاثي الحقيقي";return}user().name=v;DB.save(db);$("#se").textContent="تم الحفظ"};
+  $("#lo").onclick=()=>{if(confirm("تسجيل الخروج؟"))logout()};
 }
 // ---------- leaderboard ----------
 function boardRows(fid){
@@ -163,25 +195,68 @@ function board(fid){
   $("#bf").onchange=e=>board(e.target.value);
 }
 // ---------- president ----------
+let dtab="res";
 function dash(){
-  const users=Object.entries(db.users).filter(([k,u])=>u.name);
-  const all=[];users.forEach(([k,u])=>u.attempts.forEach((a,ix)=>all.push({k,ix,name:u.name,...a})));
+  const tabs=[["res","النتائج والتصحيح"],["mem","الأعضاء"],["q","الأسئلة"],["cnt","المحتوى"],["set","الإعدادات والأوسمة"]];
+  app.innerHTML=`<div class="card"><h2>${me.admin?"لوحة إدارة الموقع":"لوحة رئيس المبادرة"}</h2><div>${tabs.map(([k,t])=>`<button class="btn sm ${k===dtab?"":"sec"}" data-t="${k}">${t}</button>`).join(" ")}</div></div><div id="dbody"></div>`;
+  app.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{dtab=b.dataset.t;dash()});
+  ({res:dRes,mem:dMem,q:dQ,cnt:dCnt,set:dSet})[dtab]($("#dbody"));
+}
+function usersList(){return Object.entries(db.users).filter(([k,u])=>u.name)}
+function dRes(el){
+  const all=[];usersList().forEach(([k,u])=>u.attempts.forEach((a,ix)=>all.push({k,ix,name:u.name,...a})));
   const pend=all.filter(a=>!a.graded);
-  app.innerHTML=`<div class="card"><h2>لوحة رئيس المبادرة</h2><p class="muted">الأعضاء المسجلين: ${users.length} / 28 · الاختبارات المسلّمة: ${all.length} · في انتظار التصحيح: ${pend.length}</p></div>
-  <div class="card"><h3>إعلان النتائج</h3><input id="an" value="${esc(db.settings.announce)}" style="text-align:right"><div class="muted">النص اللي بيظهر للطالب: "النتائج هتنزل ..."</div>
+  el.innerHTML=`<div class="card"><h3>تصحيح (${pend.length} في الانتظار)</h3>${all.length?all.sort((a,b)=>b.ts-a.ts).map(a=>`<div class="card"><div class="row"><b>${esc(a.name)} · ${F(a.field).name} · امتحان ${a.exam}</b><span>${a.graded?totalOf(a)+"/"+TOTAL:"لم يُصحح"}</span></div>
+   <div class="muted">الوقت ${fmt(a.time)} · مرات الخروج ${a.cheats||0}</div>
+   <details><summary>مراجعة وتصحيح</summary>${a.qs.map((q,i)=>q.essay?`<div class="q" style="font-size:15px;margin-top:8px">${esc(q.q)}</div><div class="opt" style="white-space:pre-wrap">${esc(a.ans[i]||"(لا إجابة)")}</div><label>الدرجة من ${ESS_PTS}</label><select data-g="${a.k}|${a.ix}">${[0,1,2].map(n=>`<option ${a.graded&&a.graded[i-MCQN]===n?"selected":""}>${n}</option>`).join("")}</select>`:`<div class="q" style="font-size:15px;margin-top:8px">${i+1}. ${esc(q.q)}</div><div class="muted">إجابة الطالب: ${a.ans[i]===null||a.ans[i]===undefined?"-":esc(q.o[a.ans[i]])} · الصحيحة: ${esc(q.o[q.a])}</div><select data-m="${a.k}|${a.ix}|${i}"><option value="1" ${((a.mcqOv?a.mcqOv[i]:a.ans[i]===q.a))?"selected":""}>صح</option><option value="0" ${((a.mcqOv?a.mcqOv[i]:a.ans[i]===q.a))?"":"selected"}>غلط</option></select>`).join("")}
+   <button class="btn sm" data-sv="${a.k}|${a.ix}">حفظ التصحيح</button></details></div>`).join(""):'<p class="muted">لا توجد نتائج بعد</p>'}</div>`;
+  el.querySelectorAll("[data-sv]").forEach(b=>b.onclick=()=>{const [k,ix]=b.dataset.sv.split("|");const at=db.users[k].attempts[+ix];
+    at.graded=[...el.querySelectorAll(`[data-g="${k}|${ix}"]`)].map(x=>+x.value);
+    const ov=[];el.querySelectorAll(`[data-m^="${k}|${ix}|"]`).forEach(x=>{ov[+x.dataset.m.split("|")[2]]=x.value==="1"});at.mcqOv=ov.map(v=>!!v);
+    DB.save(db);dash()});
+}
+function dMem(el){
+  const us=usersList();
+  el.innerHTML=`<div class="card"><h3>الأعضاء (${us.length}/28)</h3>${us.length?us.map(([k,u])=>`<div class="card"><b>${esc(u.name)}</b><div class="muted">أوسمة: ${u.medals.length}</div>${u.attempts.length?u.attempts.map((a,ix)=>`<div class="row"><span>${F(a.field).name}</span><button class="btn sm red" data-rs="${k}|${ix}">إعادة الامتحان</button></div>`).join(""):'<span class="muted">لم يبدأ</span>'}</div>`).join(""):'<p class="muted">لا يوجد أعضاء بعد</p>'}</div>`;
+  el.querySelectorAll("[data-rs]").forEach(b=>b.onclick=()=>{if(!confirm("حذف المحاولة وإعادة إعطاء الامتحان للعضو؟"))return;const [k,ix]=b.dataset.rs.split("|");db.users[k].attempts.splice(+ix,1);DB.save(db);dash()});
+}
+let qf="general";
+function dQ(el){
+  const raw=(BANK_RAW[qf]||"").split("\n").map(l=>l.trim()).filter(Boolean);const ed=db.qedit[qf]||{};
+  el.innerHTML=`<div class="card"><h3>تعديل الأسئلة</h3><select id="qfs">${FIELDS.map(f=>`<option value="${f.id}" ${f.id===qf?"selected":""}>${f.name}</option>`).join("")}</select><p class="muted">${raw.length} سؤال في هذا المجال</p>
+  ${raw.map((l,i)=>{let p=l.split("|");const o=ed[i];const essay=p[0]==="E";const hard=p[0]==="H";if(hard)p=p.slice(1);if(o&&o.del)return`<div class="muted">#${i+1} محذوف <button class="btn sm sec" data-qr="${i}">استرجاع</button></div>`;const q=o?o.q:essay?p[1]:p[0];const opts=o&&o.o?o.o:p.slice(1,5);const ans=o&&o.o?o.a:+p[5];
+   return `<div class="card"><div class="muted">#${i+1} · ${essay?"مقالي":hard?"صعب":"متوسط"}</div><div class="q" style="font-size:15px">${esc(q)}</div>${essay?"":opts.map((t,j)=>`<div class="opt ${j===ans?"ok":""}">${esc(t)}</div>`).join("")}<button class="btn sm" data-qe="${i}">تعديل</button> <button class="btn sm red" data-qd="${i}">حذف</button></div>`}).join("")}</div>`;
+  $("#qfs").onchange=e=>{qf=e.target.value;dash()};
+  el.querySelectorAll("[data-qd]").forEach(b=>b.onclick=()=>{db.qedit[qf]=db.qedit[qf]||{};db.qedit[qf][+b.dataset.qd]={del:true};DB.save(db);dash()});
+  el.querySelectorAll("[data-qr]").forEach(b=>b.onclick=()=>{delete db.qedit[qf][+b.dataset.qr];DB.save(db);dash()});
+  el.querySelectorAll("[data-qe]").forEach(b=>b.onclick=()=>{const i=+b.dataset.qe;let p=raw[i].split("|");const essay=p[0]==="E";if(p[0]==="H")p=p.slice(1);const o=ed[i];
+    const q=o?o.q:essay?p[1]:p[0];const opts=o&&o.o?o.o:p.slice(1,5);const ans=o&&o.o?o.a:+p[5];
+    modal(`<h3>تعديل السؤال</h3><textarea id="eq" rows="4">${esc(q)}</textarea>${essay?"":opts.map((t,j)=>`<input class="eo" value="${esc(t)}" style="text-align:right">`).join("")+`<label>رقم الإجابة الصحيحة (1-4)</label><input id="ea" type="number" min="1" max="4" value="${ans+1}">`}<button class="btn" id="esv">حفظ</button><button class="btn sec" onclick="closeModal()">إلغاء</button>`);
+    $("#esv").onclick=()=>{const nq=$("#eq").value.trim();if(!nq)return;db.qedit[qf]=db.qedit[qf]||{};
+      if(essay)db.qedit[qf][i]={q:nq};else{const no=[...document.querySelectorAll(".eo")].map(x=>x.value.trim());const na=(+$("#ea").value)-1;if(no.some(x=>!x)||na<0||na>3)return;db.qedit[qf][i]={q:nq,o:no,a:na}}
+      DB.save(db);closeModal();dash()};});
+}
+function dCnt(el){
+  el.innerHTML=`<div class="card"><h3>المحتوى والأقسام</h3>${db.content.sections.map((x,si)=>`<div class="card"><div class="row"><b>${esc(x.title)}</b><span><button class="btn sm sec" data-st="${si}">اسم القسم</button> <button class="btn sm red" data-sd="${si}">حذف القسم</button></span></div>
+   ${x.items.map((i,ii)=>`<div class="card"><b>${esc(i.t)}</b><p style="white-space:pre-wrap">${esc(i.b)}</p><button class="btn sm" data-ie="${si}|${ii}">تعديل</button> <button class="btn sm red" data-id="${si}|${ii}">حذف</button></div>`).join("")}
+   <button class="btn sm" data-ia="${si}">+ إضافة عنصر</button></div>`).join("")}<button class="btn" id="sa">+ قسم جديد</button></div>`;
+  const edit=(si,ii)=>{const it=ii===null?{t:"",b:""}:db.content.sections[si].items[ii];modal(`<h3>${ii===null?"إضافة":"تعديل"}</h3><input id="it" value="${esc(it.t)}" placeholder="العنوان" style="text-align:right"><textarea id="ib" rows="6" placeholder="النص">${esc(it.b)}</textarea><button class="btn" id="isv">حفظ</button><button class="btn sec" onclick="closeModal()">إلغاء</button>`);
+    $("#isv").onclick=()=>{const v={t:$("#it").value.trim(),b:$("#ib").value.trim()};if(!v.t)return;if(ii===null)db.content.sections[si].items.unshift(v);else db.content.sections[si].items[ii]=v;DB.save(db);closeModal();dash()}};
+  el.querySelectorAll("[data-ie]").forEach(b=>b.onclick=()=>{const [a,c]=b.dataset.ie.split("|");edit(+a,+c)});
+  el.querySelectorAll("[data-ia]").forEach(b=>b.onclick=()=>edit(+b.dataset.ia,null));
+  el.querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>{if(!confirm("حذف العنصر؟"))return;const [a,c]=b.dataset.id.split("|");db.content.sections[+a].items.splice(+c,1);DB.save(db);dash()});
+  el.querySelectorAll("[data-sd]").forEach(b=>b.onclick=()=>{if(!confirm("حذف القسم بالكامل؟"))return;db.content.sections.splice(+b.dataset.sd,1);DB.save(db);dash()});
+  el.querySelectorAll("[data-st]").forEach(b=>b.onclick=()=>{const x=db.content.sections[+b.dataset.st];const t=prompt("اسم القسم",x.title);if(t&&t.trim()){x.title=t.trim();DB.save(db);dash()}});
+  $("#sa").onclick=()=>{const t=prompt("اسم القسم الجديد");if(t&&t.trim()){db.content.sections.push({id:"s"+Date.now(),title:t.trim(),items:[]});DB.save(db);dash()}};
+}
+function dSet(el){
+  const us=usersList();
+  el.innerHTML=`<div class="card"><h3>إعلان النتائج</h3><input id="an" value="${esc(db.settings.announce)}" style="text-align:right"><div class="muted">النص: "النتائج هتنزل ..."</div>
   <label class="row" style="margin-top:8px"><span>نشر النتائج للأعضاء</span><input type="checkbox" id="pb" style="width:28px;height:28px" ${db.settings.published?"checked":""}></label><button class="btn" id="svs">حفظ</button></div>
-  <div class="card"><h3>تصحيح المقالي (${pend.length})</h3>${pend.length?pend.map(a=>`<div class="card" style="background:#fff"><b>${esc(a.name)}</b> · ${F(a.field).name} · اختيار من متعدد: ${a.mcq}/${MCQN}
-   ${a.qs.map((q,i)=>q.essay?`<div class="q" style="font-size:15px;margin-top:8px">${esc(q.q)}</div><div class="opt" style="white-space:pre-wrap">${esc(a.ans[i]||"(لا إجابة)")}</div><select data-g="${a.k}|${a.ix}">${[0,1,2].map(n=>`<option>${n}</option>`).join("")}</select>`:"").join("")}
-   <button class="btn sm" data-sv="${a.k}|${a.ix}">حفظ الدرجات</button></div>`).join(""):'<p class="muted">لا يوجد شيء للتصحيح</p>'}</div>
-  <div class="card"><h3>الأفضل في كل مجال</h3><table><tr><th>المجال</th><th>الأول</th><th>الدرجة</th></tr>${FIELDS.map(f=>{const r=boardRows(f.id)[0];return `<tr><td>${f.name}</td><td>${r?esc(r.name):"-"}</td><td>${r?r.s+"/"+TOTAL:"-"}</td></tr>`}).join("")}</table><p class="muted">تظهر بعد التصحيح ونشر النتائج</p></div>
-  <div class="card"><h3>كل النتائج</h3>${all.length?`<table><tr><th>العضو</th><th>المجال</th><th>الدرجة</th><th>الوقت</th><th>خروج</th></tr>${all.sort((a,b)=>b.ts-a.ts).map(a=>`<tr><td>${esc(a.name)}</td><td>${F(a.field).name}</td><td>${a.graded?totalOf(a)+"/"+TOTAL:a.mcq+"/"+MCQN+" +؟"}</td><td>${fmt(a.time)}</td><td>${a.cheats||0}</td></tr>`).join("")}</table>`:'<p class="muted">لا توجد نتائج بعد</p>'}</div>
-  <div class="card"><h3>منح وسام</h3>${users.length?`<select id="mu">${users.map(([k,u])=>`<option value="${k}">${esc(u.name)}</option>`).join("")}</select>
-  <select id="mt">${MEDALS.map(m=>`<option value="${m.id}">${m.name}</option>`).join("")}</select>
-  <select id="mf">${FIELDS.map(f=>`<option value="${f.id}">${f.name}</option>`).join("")}</select>
-  <button class="btn" id="aw">منح الوسام</button><div class="muted" id="awm"></div>`:'<p class="muted">لا يوجد أعضاء بعد</p>'}</div>`;
+  <div class="card"><h3>الأفضل في كل مجال</h3><table><tr><th>المجال</th><th>الأول</th><th>الدرجة</th></tr>${FIELDS.map(f=>{const r=boardRows(f.id)[0];return `<tr><td>${f.name}</td><td>${r?esc(r.name):"-"}</td><td>${r?r.s+"/"+TOTAL:"-"}</td></tr>`}).join("")}</table><p class="muted">تظهر بعد التصحيح</p></div>
+  <div class="card"><h3>منح وسام</h3>${us.length?`<select id="mu">${us.map(([k,u])=>`<option value="${k}">${esc(u.name)}</option>`).join("")}</select><select id="mt">${MEDALS.map(m=>`<option value="${m.id}">${m.name}</option>`).join("")}</select><select id="mf">${FIELDS.map(f=>`<option value="${f.id}">${f.name}</option>`).join("")}</select><button class="btn" id="aw">منح الوسام</button><div class="muted" id="awm"></div>`:'<p class="muted">لا يوجد أعضاء بعد</p>'}</div>`;
   $("#svs").onclick=()=>{db.settings.announce=$("#an").value.trim()||SETTINGS_DEFAULT.announce;db.settings.published=$("#pb").checked;DB.save(db);dash()};
-  app.querySelectorAll("[data-sv]").forEach(b=>b.onclick=()=>{const [k,ix]=b.dataset.sv.split("|");const sel=[...app.querySelectorAll(`[data-g="${k}|${ix}"]`)].map(x=>+x.value);db.users[k].attempts[+ix].graded=sel;DB.save(db);dash()});
-  if(users.length)$("#aw").onclick=()=>{const k=$("#mu").value;db.users[k].medals.push({type:$("#mt").value,field:$("#mf").value,ts:Date.now()});DB.save(db);$("#awm").textContent="تم منح الوسام ";}
+  if(us.length)$("#aw").onclick=()=>{const k=$("#mu").value;db.users[k].medals.push({type:$("#mt").value,field:$("#mf").value,ts:Date.now()});DB.save(db);$("#awm").textContent="تم منح الوسام"};
 }
 // ---------- medal JPG ----------
 function downloadMedal(u,m){
@@ -204,5 +279,5 @@ function downloadMedal(u,m){
 window.__sanaa={db:()=>db};
 // ---------- boot ----------
 try{const s=JSON.parse(localStorage.getItem(SKEY));if(s&&(s.president||CODE_HASHES.includes(s.hash))){me=s;if(!me.president&&!db.users[me.id])db.users[me.id]={name:"",attempts:[],medals:[]}}}catch(e){}
-if(!me)login();else if(!resumeIfAny())afterLogin();
+applyPrefs();if(!me)login();else if(!resumeIfAny())afterLogin();
 })();
