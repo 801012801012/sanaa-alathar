@@ -14,18 +14,19 @@ let db=DB.load(), me=null;db.settings=Object.assign({},SETTINGS_DEFAULT,db.setti
 function user(){return db.users[me.id]}
 // ---------- question bank ----------
 function bankFor(fid){
-  const raw=(window.BANK_RAW&&BANK_RAW[fid])||"";const mcq=[],essay=[];
-  raw.split("\n").map(l=>l.trim()).filter(Boolean).forEach(l=>{const p=l.split("|");
-    if(p[0]==="E"){if(p[1])essay.push({q:p[1],essay:true})}
-    else{const x={q:p[0],o:p.slice(1,5),a:+p[5]};if(x.o.length==4&&x.a>=0&&x.a<4)mcq.push(x)}});
-  return{mcq,essay,ready:mcq.length>=MCQN&&essay.length>=ESSN};
+  const raw=(window.BANK_RAW&&BANK_RAW[fid])||"";const med=[],hard=[],essay=[];
+  raw.split("\n").map(l=>l.trim()).filter(Boolean).forEach(l=>{let p=l.split("|");
+    if(p[0]==="E"){if(p[1])essay.push({q:p[1],essay:true});return}
+    let h=false;if(p[0]==="H"){h=true;p=p.slice(1)}
+    const x={q:p[0],o:p.slice(1,5),a:+p[5]};if(x.o.length==4&&x.a>=0&&x.a<4)(h?hard:med).push(x)});
+  return{med,hard,essay,ready:med.length>=5&&hard.length>=5&&essay.length>=ESSN};
 }
 function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function pick(pool,n,no,salt){
   const L=pool.length;if(L>=EXAMS*n){return pool.slice(no*n,no*n+n)}
   const r=mulberry(no*7919+salt+L);const all=[...Array(L).keys()];for(let i=L-1;i>0;i--){const j=Math.floor(r()*(i+1));[all[i],all[j]]=[all[j],all[i]]}return all.slice(0,n).map(i=>pool[i]);
 }
-function examQuestions(fid,no){const b=bankFor(fid);if(!b.ready)return[];return pick(b.mcq,MCQN,no,fid.length*131).concat(pick(b.essay,ESSN,no,fid.length*17+5))}
+function examQuestions(fid,no){const b=bankFor(fid);if(!b.ready)return[];return pick(b.med,5,no,fid.length*131).concat(pick(b.hard,5,no,fid.length*71+3),pick(b.essay,ESSN,no,fid.length*17+5))}
 function shuffleOpts(q,seed){if(q.essay)return q;const r=mulberry(seed);const o=q.o.map((t,i)=>({t,c:i===q.a}));for(let i=3;i>0;i--){const j=Math.floor(r()*(i+1));[o[i],o[j]]=[o[j],o[i]]}return{q:q.q,o:o.map(x=>x.t),a:o.findIndex(x=>x.c)}}
 // ---------- helpers ----------
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
