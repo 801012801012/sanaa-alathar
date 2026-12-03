@@ -102,7 +102,7 @@ function exam(){
   const a=active,q=a.qs[a.i];
   app.innerHTML=`<div class="card"><div class="row"><b>${F(a.fid).name}</b><span class="timer" id="tm">${fmt(a.left)}</span></div>
   <div class="bar" style="margin:10px 0"><i style="width:${a.i/QN*100}%"></i></div><div class="muted">سؤال ${a.i+1} من ${QN}${q.essay?" · مقالي":""} · امتحان رقم ${a.no+1}</div></div>
-  <div class="card"><div class="q">${esc(q.q)}</div>${q.essay?`<textarea id="es" rows="7" placeholder="اكتب إجابتك هنا بالتفصيل..."></textarea><div class="muted">اكتب على الأقل جملتين</div><button class="btn" id="nx">${a.i==QN-1?"تسليم الامتحان":"التالي"}</button>`:q.o.map((t,i)=>`<button class="opt" data-i="${i}">${esc(t)}</button>`).join("")}</div>`;
+  <div class="card slide"><div class="q">${esc(q.q)}</div>${q.essay?`<textarea id="es" rows="7" placeholder="اكتب إجابتك هنا بالتفصيل..."></textarea><div class="muted">اكتب على الأقل جملتين</div><button class="btn" id="nx">${a.i==QN-1?"تسليم الامتحان":"التالي"}</button>`:q.o.map((t,i)=>`<button class="opt" data-i="${i}">${esc(t)}</button>`).join("")}</div>`;
   const next=v=>{a.ans[a.i]=v;a.i++;persistActive();if(a.i>=QN)finish();else exam()};
   app.querySelectorAll(".opt").forEach(b=>b.onclick=()=>next(+b.dataset.i));
   const nx=$("#nx");if(nx)nx.onclick=()=>{const v=$("#es").value.trim();if(v.length<10){alert("اكتب إجابة أطول");return}next(v)};

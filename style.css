@@ -39,3 +39,5 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px 5px;b
 .err{color:#000;font-weight:700;min-height:22px}
 .muted{color:#444;font-size:13px}
 .rank1{background:#e8e8e8;font-weight:700}
+@keyframes slideIn{from{transform:translateX(-60px);opacity:0}to{transform:none;opacity:1}}
+.slide{animation:slideIn .35s ease}
