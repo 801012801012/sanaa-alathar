@@ -12,8 +12,9 @@ footer{text-align:center;font-size:12px;color:#8a6a4a;padding:14px}
 .card{background:var(--card);border-radius:18px;padding:16px;margin-bottom:12px;box-shadow:0 3px 12px #ff7a0018}
 h1,h2,h3{margin:6px 0 10px}
 .hero{text-align:center;padding:26px 10px}.hero .big{font-size:56px}
-input,select{width:100%;padding:13px;border:2px solid #ffd9b3;border-radius:12px;font:inherit;font-size:17px;margin:6px 0;background:#fff;text-align:center}
+input,select,textarea{width:100%;padding:13px;border:2px solid #ffd9b3;border-radius:12px;font:inherit;font-size:17px;margin:6px 0;background:#fff;text-align:center}
 input[dir=ltr]{letter-spacing:3px;text-transform:uppercase}
+textarea{width:100%;padding:12px;border:2px solid #ffd9b3;border-radius:12px;font:inherit;font-size:16px;margin:6px 0}
 .btn{background:var(--o);color:#fff;border:0;border-radius:12px;padding:13px 18px;font:inherit;font-size:16px;font-weight:700;width:100%;margin-top:8px;cursor:pointer}
 .btn.sec{background:#fff;color:var(--o);border:2px solid var(--o)}.btn.red{background:var(--r)}.btn.sm{width:auto;padding:8px 14px;font-size:14px;display:inline-block}
 .btn:disabled{opacity:.5}
