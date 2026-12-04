@@ -30,6 +30,7 @@ def fetch():
 
 
 def main():
+    open(PATH, "a", encoding="utf-8").close()
     seen = load_seen()
     try:
         txt = fetch()
