@@ -137,13 +137,17 @@ function finish(){
   const rec={field:a.fid,exam:a.no+1,mcq,graded:null,time:Math.round((Date.now()-a.started)/1000),cheats:a.cheats,ts:Date.now(),qs:a.qs,ans:a.qs.map((q,i)=>a.ans[i]===undefined?null:a.ans[i])};
   user().attempts.push(rec);DB.save(db);
   active=null;localStorage.removeItem(AKEY);setNav("result");result(rec);
+  (async()=>{let ok=0;try{ok=await autoSend(user())}catch(e){}
+    const el=document.getElementById("snt");
+    if(el)el.textContent=ok?"تم إرسال نتيجتك للرئيس ✅":"النتيجة محفوظة على تليفونك، وهتتبعت لوحدها أول ما تفتح الموقع (النت مش متاح دلوقتي)";
+  })();
 }
 function mcqOf(a){return a.mcqOv?a.mcqOv.filter(Boolean).length:a.mcq}
 function sfmt(n){n=Math.round(Number(n)*10)/10;return Number.isInteger(n)?String(n):n.toFixed(1)}
 function totalOf(a){return a.graded?mcqOf(a)+a.graded.reduce((x,y)=>x+Number(y||0),0):null}
 function released(){return !!db.settings.published}
 function result(rec){
-  app.innerHTML=`<div class="card hero"><h2>تم تسليم الامتحان</h2><p>${F(rec.field).name}</p><p><b>في انتظار التصحيح، النتائج هتنزل ${esc(db.settings.announce)}</b></p><button class="btn" id="hm">رجوع للرئيسية</button></div>`;
+  app.innerHTML=`<div class="card hero"><h2>تم تسليم الامتحان</h2><p>${F(rec.field).name}</p><p><b>في انتظار التصحيح، النتائج هتنزل ${esc(db.settings.announce)}</b></p><div class="muted" id="snt">جاري إرسال نتيجتك للرئيس...</div><button class="btn" id="hm">رجوع للرئيسية</button></div>`;
   $("#hm").onclick=()=>go("home");
 }
 // anti-cheat
