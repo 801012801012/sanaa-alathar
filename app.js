@@ -416,13 +416,15 @@ async function dRelay(el){
       const idx=Object.keys(x.parts).map(Number).sort((a,b)=>a-b);
       if(idx.length<(x.base.pn||1)){waiting++;return}
       const merged={...x.base,a:[].concat(...idx.map(i=>x.parts[i]))};
-      added+=importPayload(merged,null);
+      added+=importPayload(merged,(ids[k]||[])[0]||null);
       (ids[k]||[]).forEach(id=>seen[id]=1);
     });
     DB.save(db);
-    const names=usersList().filter(([k,u])=>u.attempts.some(a=>a.relayId)).map(([k,u])=>u.name);
+    const got=[];
+    Object.values(db.users).forEach(u=>(u.attempts||[]).forEach(a=>{if(a.relayId)got.push([a.ts||0,u.name,F(a.field).name])}));
+    got.sort((x,y)=>y[0]-x[0]);
     msg.textContent=`وصل ${msgs.length} رسالة · جديد ${added} · مكرر ${dup}${bad?` · مش مقروء ${bad}`:""}${waiting?` · ${waiting} لسه بتكمل`:""}`;
-    $("#rlist").textContent=names.length?names.join(" · "):"مفيش نتائج واردة";
+    $("#rlist").textContent=got.length?got.slice(0,8).map(g=>`${g[1]} · ${g[2]}`).join(" · "):"مفيش نتائج واردة";
   };
   $("#rpull").onclick=pull;
   await pull();
