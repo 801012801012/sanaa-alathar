@@ -1,7 +1,7 @@
 (function(){
 const $=s=>document.querySelector(s), app=$("#app"), nav=$("#nav");
 const MAINT="هناك صيانة: الموقع بيتحدث دلوقتي، استنى شوية وجرب تاني — كل حاجة هترجع طبيعية.";
-function maintBanner(){if(!MAINT)return;const d=document.createElement("div");d.id="maint";d.style.cssText="position:fixed;left:0;right:0;top:0;z-index:9999;background:#facc15;color:#111;padding:12px 14px;font-size:15px;font-weight:700;line-height:1.5;text-align:center;box-shadow:0 2px 10px #0003;font-family:Cairo,Tahoma,Arial";d.textContent=MAINT;document.body.appendChild(d);document.body.style.paddingTop="54px"}
+function maintBanner(){if(!MAINT)return;const d=document.createElement("div");d.id="maint";d.style.cssText="position:fixed;inset:0;z-index:2147483000;background:#facc15;color:#111;display:flex;align-items:center;justify-content:center;padding:26px;text-align:center;font-size:22px;font-weight:800;line-height:1.9;overflow:auto;box-shadow:inset 0 0 0 8px #eab308";d.textContent=MAINT;["click","touchstart","touchend","mousedown","touchmove","wheel","keydown","contextmenu"].forEach(t=>d.addEventListener(t,e=>{e.stopPropagation();e.preventDefault()},{capture:true,passive:false}));document.body.appendChild(d);document.documentElement.style.overflow="hidden";document.body.style.overflow="hidden";const stop=e=>{e.stopPropagation();e.preventDefault()};["keydown","keypress","wheel","touchmove","scroll"].forEach(t=>document.addEventListener(t,stop,{capture:true,passive:false}));if(document.activeElement&&document.activeElement.blur)document.activeElement.blur()}
 const EXAMS=28, QN=15, MCQN=10, ESSN=5, ESS_PTS=2, EXAM_SECONDS=25*60, TOTAL=MCQN+ESSN*ESS_PTS;
 const SETTINGS_DEFAULT={announce:"يوم الأحد 6 ديسمبر",published:false};
 const F=id=>FIELDS.find(f=>f.id===id);
