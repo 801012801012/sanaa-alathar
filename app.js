@@ -69,7 +69,7 @@ function login(){
     else if(h===ADMIN_HASH){me={id:"admin",hash:h,president:true,admin:true}}
     else if(CODE_HASHES.includes(h)){me={id:h.slice(0,16),hash:h,president:false}}
     else{$("#err").textContent="الكود غير صحيح";return}
-    try{if(me.president){await initPresKeys()}else{await initMemberKey(c)}}catch(e){}
+    try{if(me.president){await initPresKeys();try{MRAW=await codeRawKey(c);MKEY=await aesKey(MRAW);localStorage.setItem(KEYSTORE,b64e(MRAW))}catch(e){}}else{await initMemberKey(c)}}catch(e){}
     localStorage.setItem(SKEY,JSON.stringify(me));
     if(!me.president&&!db.users[me.id])db.users[me.id]={name:"",attempts:[],medals:[],joined:Date.now()};
     DB.save(db);
@@ -102,7 +102,7 @@ function afterLogin(){
 function askName(){
   setNav();
   app.innerHTML=`<div class="card hero"><h2>اكتب اسمك الثلاثي الحقيقي</h2><p class="muted">اكتب اسمك الثلاثي الحقيقي، هيظهر في المتصدرين وعلى الأوسمة</p><input id="nm" placeholder="الاسم الثلاثي الحقيقي"><div class="err" id="nerr"></div><button class="btn" id="sv">حفظ</button></div>`;
-  $("#sv").onclick=()=>{const v=$("#nm").value.trim();if(v.split(/\s+/).filter(Boolean).length<3){$("#nerr").textContent="اكتب الاسم الثلاثي الحقيقي (3 أسماء على الأقل)";return}user().name=v;DB.save(db);adoptNameEntry(v);cloudPushMember(user());go("menu");syncAndEscrow().then(r=>{if(r&&(r.att||r.grade||r.medal||r.set))go("menu")}).catch(()=>{})};
+  $("#sv").onclick=()=>{const v=$("#nm").value.trim();if(v.split(/\s+/).filter(Boolean).length<3){$("#nerr").textContent="اكتب الاسم الثلاثي الحقيقي (3 أسماء على الأقل)";return}user().name=v;DB.save(db);adoptNameEntry(v);cloudPushMember(user());go("menu");db.relaySeen={};DB.save(db);syncAndEscrow().then(r=>{if(r&&(r.att||r.grade||r.medal||r.set))go("menu")}).catch(()=>{})};
 }
 // ---------- menu ----------
 function menu(){
@@ -404,6 +404,11 @@ function chunkPayload(p){
 }
 // ---------- private sync v2 (encrypted per member) ----------
 const SALT_V2=new TextEncoder().encode("sanaa-v2-salt-2026");
+const SALT_NAME=new TextEncoder().encode("sanaa-name-salt-2026");
+async function nameRawKey(name){
+  const base=await crypto.subtle.importKey("raw",new TextEncoder().encode("sanaa-name:"+normName(name)),"PBKDF2",false,["deriveBits"]);
+  return await crypto.subtle.deriveBits({name:"PBKDF2",salt:SALT_NAME,iterations:150000,hash:"SHA-256"},base,256);
+}
 const KEYSTORE="sanaa_key_v2", PRESSTORE="sanaa_pres_key_v2";
 let MKEY=null,MRAW=null,PRES=null;
 async function codeRawKey(code){
@@ -442,12 +447,18 @@ async function postRecord(obj){
 function idOfName(name){db.keys=db.keys||{};const n=normName(name);for(const id in db.keys){if(normName(db.keys[id].name)===n)return id}return null}
 async function keyOfId(id){db.keys=db.keys||{};const e=db.keys[id];return e?await aesKey(b64d(e.raw)):null}
 const LOG_URL=window.__SANAA_LOG_URL||"https://raw.githubusercontent.com/801012801012/sanaa-alathar/data/log.jsonl";
+const LOG_URLS=[LOG_URL,"https://cdn.jsdelivr.net/gh/801012801012/sanaa-alathar@data/log.jsonl"];
 let lastArch=0;
 async function logPull(){
-  const r=await fetch(LOG_URL+"?x="+Math.floor(Date.now()/120000),{cache:"no-store"});
-  if(!r.ok)throw new Error("log "+r.status);
-  const txt=await r.text();const out=[];
-  txt.split("\n").forEach(l=>{l=l.trim();if(!l)return;try{const m=JSON.parse(l);if(m&&m.id&&m.message)out.push(m)}catch(e){}});
+  const out=[],seen={};
+  for(const u of LOG_URLS){
+    try{
+      const r=await fetch(u+"?x="+Date.now(),{cache:"no-store"});
+      if(!r.ok)continue;
+      const txt=await r.text();
+      txt.split("\n").forEach(l=>{l=l.trim();if(!l)return;try{const m=JSON.parse(l);if(m&&m.id&&m.message&&!seen[m.id]){seen[m.id]=1;out.push(m)}}catch(e){}});
+    }catch(e){}
+  }
   return out;
 }
 async function pullAll(){
@@ -491,7 +502,7 @@ async function syncRetry(n){
   return last;
 }
 async function syncAndEscrow(){
-  try{await syncRetry(3);return await syncNow()}catch(e){return null}
+  try{await syncRetry(3);const u=user();if(u&&u.name&&MKEY){try{await autoSend(u)}catch(e){}}return await syncNow()}catch(e){return null}
 }
 async function archiveSync(){
   window.__archCalls=(window.__archCalls||0)+1;
@@ -501,7 +512,7 @@ async function archiveSync(){
 }
 function applyOwnAttempt(pay){
   const u=user();if(!u)return;
-  if(pay&&pay.name&&!u.name)u.name=pay.name;
+  if(pay&&pay.name&&!u.name){u.name=pay.name;db.relaySeen={}}
   u.attempts=u.attempts||[];
   const ex=u.attempts.find(a=>a.field===pay.field);
   const rec={field:pay.field,exam:pay.exam,mcq:pay.mcq||0,mcqOv:pay.mcqOv||null,graded:pay.graded||null,time:pay.time||0,cheats:pay.cheats||0,ts:pay.ts,qs:pay.qs||null,ans:pay.ans||null,partial:!!pay.partial,missing:pay.missing||null,parts:pay.parts||null,sent:true,cloud:true};
@@ -543,10 +554,77 @@ function importV2Attempt(id,name,pay){
   if(ex)Object.assign(ex,rec);else U.attempts.push(rec);
   return 1;
 }
+function v1ToAttempt(p){
+  const b=bankFor(p.f);if(!b||!b.ready)return null;
+  const all=[...b.med,...b.hard,...b.essay];
+  const qs=[],ans=[];let mcq=0,ok=0;
+  (p.a||[]).forEach(x=>{
+    let q=x&&x.id?all.find(z=>z.id===x.id):null;
+    if(!q&&x&&x.q)q=all.find(z=>z.q===x.q);
+    if(!q){
+      if(!x||(!x.q&&!x.id))return;
+      const ch0=(x.v===null||x.v===undefined)?null:x.v;
+      const co0=x.c||null;
+      qs.push({q:x.q||"(سؤال قديم)",o:[ch0===null?"(لا إجابة)":ch0,co0||"-"],a:1});
+      const r0=co0?ch0===co0:false;
+      ans.push(r0?1:0);if(r0)mcq++;
+      ok++;
+      return;
+    }
+    ok++;
+    if(q.essay){qs.push({q:q.q,essay:true,id:q.id});ans.push(x.v===null||x.v===undefined?"":x.v);return}
+    const correct=q.o[q.a],chosen=(x.v===null||x.v===undefined)?null:x.v;
+    const right=chosen===correct;
+    qs.push({q:q.q,o:[chosen===null?"(لا إجابة)":chosen,correct],a:1,id:q.id});
+    ans.push(right?1:0);if(right)mcq++;
+  });
+  if(!ok)return null;
+  return {field:p.f,exam:p.x,mcq,graded:null,time:p.t||0,cheats:p.c||0,ts:p.ts||Date.now(),qs,ans,imported:true,v1:true};
+}
+function importAttemptObj(name,a){
+  if(!name||!a)return;
+  const k=keyForName(name);
+  const U=db.users[k]||(db.users[k]={name,attempts:[],medals:[],joined:Date.now()});
+  U.name=name;U.attempts=U.attempts||[];
+  const ex=U.attempts.find(z=>z.field===a.field&&z.ts===a.ts);
+  if(ex)Object.assign(ex,a);else U.attempts.push(a);
+}
 async function applyRecords(recs){
   const res={att:0,medal:0,grade:0,set:0,inbox:0,skip:0};
   for(const p of recs){
     try{
+      if(p.k==="migp"){
+        if(!me||!me.president||!MKEY)continue;
+        const payp=await aesDec(MKEY,{iv:p.iv,ct:p.ct});if(!payp)continue;
+        (payp.att||[]).forEach(x=>{const a1=v1ToAttempt(x);if(a1)importAttemptObj(payp.n,a1)});
+        res.att++;continue;
+      }
+      if(p.k==="mig"){
+        if(!me||me.president)continue;
+        const um=user();if(!um||!um.name)continue;
+        let nk=null;try{nk=await aesKey(await nameRawKey(um.name))}catch(e){nk=null}
+        if(!nk)continue;
+        const paym=await aesDec(nk,{iv:p.iv,ct:p.ct});if(!paym)continue;
+        if(normName(paym.n||"")!==normName(um.name))continue;
+        um.attempts=um.attempts||[];
+        (paym.att||[]).forEach(x=>{
+          const a1=v1ToAttempt(x);if(!a1)return;
+          const ex1=um.attempts.find(z=>z.field===a1.field&&z.ts===a1.ts);
+          if(ex1)Object.assign(ex1,a1);else um.attempts.push(a1);
+          res.att++;
+        });
+        continue;
+      }
+      if(p&&p.v===1){
+        if(!me||me.president||!p.f)continue;
+        const un=user();if(!un)continue;
+        if(!un.name||normName(p.n||"")!==normName(un.name))continue;
+        const a1=v1ToAttempt(p);if(!a1)continue;
+        un.attempts=un.attempts||[];
+        const ex1=un.attempts.find(x=>x.field===a1.field&&x.ts===a1.ts);
+        if(ex1)Object.assign(ex1,a1);else un.attempts.push(a1);
+        res.att++;continue;
+      }
       if(!p||p.v!==2){res.skip++;continue}
       if(p.k==="prespub"){if(!(me&&me.president)&&p.jwk&&p.jwk.n){db.presPub=p.jwk;db.presPubKid=p.jwk.n.slice(0,8)}continue}
       if(p.k==="inbox"){
@@ -622,13 +700,13 @@ async function postAttempt(a,u){
   const pay={v:2,t:"att",name:u.name,field:a.field,exam:a.exam,mcq:mcqOf(a)||0,mcqOv:a.mcqOv||null,graded:a.graded||null,time:a.time||0,cheats:a.cheats||0,ts:a.ts,qs:a.qs||null,ans:a.ans||null,partial:!!a.partial,missing:a.missing||null,parts:a.parts||null};
   const env=await aesEnc(MKEY,pay);
   await postRecord({v:2,k:"mine",id:me.id,iv:env.iv,ct:env.ct});
-  a.sent=true;a.cloud=true;a.sentAt=Date.now();
+  a.sent=true;a.v2sent=true;a.cloud=true;a.sentAt=Date.now();
 }
 async function autoSend(u){
   if(!u||!u.name||!u.attempts)return 0;
   if(!MKEY){try{await initMemberKey()}catch(e){}}
   if(!MKEY)return 0;
-  const pend=u.attempts.filter(a=>!a.sent&&a.qs&&a.qs.length);
+  const pend=u.attempts.filter(a=>!a.v2sent&&a.qs&&a.qs.length);
   let ok=0;
   for(const a of pend){try{await postAttempt(a,u);ok++}catch(e){}}
   if(ok){DB.save(db);toast("تم إرسال نتيجتك للرئيس تلقائياً")}
@@ -845,7 +923,7 @@ function downloadMedal(u,m){
   x.font="28px Cairo,Tahoma,Arial";x.fillStyle="#444";x.fillText(new Date(m.ts).toLocaleDateString("ar-EG"),540,1270);
   c.toBlob(b=>{const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="وسام-صناع-الأثر.jpg";a.click()},"image/jpeg",.93);
 }
-window.__sanaa={db:()=>db,dec:relayDecrypt,pull:relayPull,topic:RELAY_TOPIC,grades:()=>gradesCanvas(),log:()=>logPull(),apply:m=>applyMsgs(m),arch:()=>archiveSync(),la:()=>lastArch,sync:()=>syncNow(),pi:()=>postInbox(),sre:()=>syncAndEscrow(),mk:()=>!!MKEY,pr:()=>!!PRES,ep:()=>ensurePresPub(),post:o=>postRecord(o)};
+window.__sanaa={db:()=>db,dec:relayDecrypt,pull:relayPull,topic:RELAY_TOPIC,grades:()=>gradesCanvas(),log:()=>logPull(),apply:m=>applyMsgs(m),arch:()=>archiveSync(),la:()=>lastArch,sync:()=>syncNow(),pi:()=>postInbox(),sre:()=>syncAndEscrow(),mk:()=>!!MKEY,pr:()=>!!PRES,ep:()=>ensurePresPub(),post:o=>postRecord(o),v1:p=>v1ToAttempt(p),nm:x=>normName(x),seen:()=>Object.keys(db.relaySeen||{}).length};
 // ---------- grades export ----------
 const SHORTF={general:"العام",recycle:"التدوير",tech:"التقنية",agri:"الزراعة",clean:"النظافة",writers:"الكُتاب",quran:"القرآن",recite:"القراءة",poets:"الشعراء",arts:"الفنون"};
 function gradesTitle(){return (db.settings.school||"").trim()||"مبادرة صناع الأثر"}
@@ -1024,7 +1102,7 @@ setTimeout(async()=>{
       if(n&&["menu","home","board","profile","dash"].includes(curPage))go(curPage);
     }catch(e){}
   }
-  if(me&&me.president){try{await initPresKeys();await ensurePresPub();await syncNow()}catch(e){}}
+  if(me&&me.president){try{await initPresKeys();try{await initMemberKey()}catch(e){}await ensurePresPub();await syncNow()}catch(e){}}
   if(me&&!me.president){try{await initMemberKey();await syncAndEscrow();const r=await syncNow();if(r&&(r.att||r.medal||r.grade||r.set)&&["menu","home","board","profile"].includes(curPage))go(curPage)}catch(e){}}
   try{if(me&&!me.president){await autoSend(user());await autoSync(user())}}catch(e){}
 },900);
