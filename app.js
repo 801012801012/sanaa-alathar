@@ -167,8 +167,10 @@ function profile(){
   const u=user();
   app.innerHTML=`<div class="card hero"><div class="avatar">${esc(u.name.trim()[0]||"؟")}</div><h2>${esc(u.name)}</h2><p class="muted">عضو في مبادرة صناع الأثر</p><div class="stats"><div><b>${u.attempts.length}</b><span>اختبارات</span></div><div><b>${u.medals.length}</b><span>أوسمة</span></div><div><b>${FIELDS.length-u.attempts.length}</b><span>متبقية</span></div></div></div>
   <div class="card"><h3>درجاتي</h3>${u.attempts.length?`<table><tr><th>المجال</th><th>الدرجة</th><th>الوقت</th></tr>${u.attempts.map(a=>`<tr><td>${F(a.field).name}</td><td>${released()&&a.graded?totalOf(a)+"/"+TOTAL:"في انتظار التصحيح"}</td><td>${fmt(a.time)}</td></tr>`).join("")}</table>`:'<p class="muted">لسه ما بدأتش أي اختبار</p>'}</div>
-  <div class="card"><h3>أوسمتي</h3>${medalsHtml(u,true)}</div>`;
+  <div class="card"><h3>أوسمتي</h3>${medalsHtml(u,true)}</div>
+  <div class="card"><h3>إرسال نتيجتي للرئيس</h3><p class="muted">لو نتيجتك مش ظاهرة عند رئيس المبادرة، اضغط الزر وابعت الكود اللي هيظهر لك على واتساب الرئيس. متاح مرة واحدة لكل نتيجة.</p><button class="btn" id="sendres">إرسال نتيجتي للرئيس</button></div>`;
   app.querySelectorAll("[data-dl]").forEach(b=>b.onclick=()=>downloadMedal(u,u.medals[+b.dataset.dl]));
+  const sb=$("#sendres");if(sb)sb.onclick=()=>sendResults(u);
 }
 // ---------- settings ----------
 function applyPrefs(){const p=JSON.parse(localStorage.getItem("sanaa_prefs")||"{}");document.documentElement.style.fontSize=p.big?"18px":"16px"}
@@ -199,10 +201,10 @@ function board(fid){
 // ---------- president ----------
 let dtab="res";
 function dash(){
-  const tabs=[["res","النتائج والتصحيح"],["mem","الأعضاء"],["q","الأسئلة"],["cnt","المحتوى"],["set","الإعدادات والأوسمة"]];
+  const tabs=[["res","النتائج والتصحيح"],["imp","استيراد نتيجة"],["mem","الأعضاء"],["q","الأسئلة"],["cnt","المحتوى"],["set","الإعدادات والأوسمة"]];
   app.innerHTML=`<div class="card"><h2>${me.admin?"لوحة إدارة الموقع":"لوحة رئيس المبادرة"}</h2><div>${tabs.map(([k,t])=>`<button class="btn sm ${k===dtab?"":"sec"}" data-t="${k}">${t}</button>`).join(" ")}</div></div><div id="dbody"></div>`;
   app.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{dtab=b.dataset.t;dash()});
-  ({res:dRes,mem:dMem,q:dQ,cnt:dCnt,set:dSet})[dtab]($("#dbody"));
+  ({res:dRes,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,set:dSet})[dtab]($("#dbody"));
 }
 function usersList(){return Object.entries(db.users).filter(([k,u])=>u.name)}
 function dRes(el){
@@ -259,6 +261,57 @@ function dSet(el){
   <div class="card"><h3>منح وسام</h3>${us.length?`<select id="mu">${us.map(([k,u])=>`<option value="${k}">${esc(u.name)}</option>`).join("")}</select><select id="mt">${MEDALS.map(m=>`<option value="${m.id}">${m.name}</option>`).join("")}</select><select id="mf">${FIELDS.map(f=>`<option value="${f.id}">${f.name}</option>`).join("")}</select><button class="btn" id="aw">منح الوسام</button><div class="muted" id="awm"></div>`:'<p class="muted">لا يوجد أعضاء بعد</p>'}</div>`;
   $("#svs").onclick=()=>{db.settings.announce=$("#an").value.trim()||SETTINGS_DEFAULT.announce;db.settings.published=$("#pb").checked;DB.save(db);dash()};
   if(us.length)$("#aw").onclick=()=>{const k=$("#mu").value;db.users[k].medals.push({type:$("#mt").value,field:$("#mf").value,ts:Date.now()});DB.save(db);$("#awm").textContent="تم منح الوسام"};
+}
+// ---------- send / import results (no backend: manual transfer) ----------
+function nameKey(n){let h=5381;for(const c of n)h=((h*33)^c.codePointAt(0))>>>0;return "imp_"+h.toString(16)}
+function packResults(u){
+  const payload={v:1,name:u.name,at:u.attempts.map(a=>({f:a.field,n:a.exam,t:a.time,c:a.cheats||0,ts:a.ts,
+    a:a.qs.map((q,i)=>({id:q.id,v:(a.ans[i]===undefined||a.ans[i]===null)?null:(q.essay?a.ans[i]:q.o[a.ans[i]])}))}))};
+  return "SANAARES1:"+btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+}
+function sendResults(u){
+  if(!u.attempts.length)return modal(`<h3>مفيش نتائج</h3><p>لسه ما سلمتش أي امتحان.</p><button class="btn" onclick="closeModal()">تمام</button>`);
+  const code=packResults(u);
+  modal(`<h3>كود نتيجتك</h3><p class="muted">انسخ الكود ده وابعته لرئيس المبادرة على واتساب. لو الكود طويل، اضغط "نسخ" وبعدين الصقه في رسالة واتساب.</p>
+  <textarea id="rcode" rows="6" dir="ltr" style="font-size:11px">${esc(code)}</textarea>
+  <button class="btn" id="rcopy">نسخ الكود</button>
+  <a class="btn sec" id="rwa" href="https://wa.me/201093136443?text=${encodeURIComponent(code.length<3500?code:"نتيجتي جاهزة، هبعتهالك في رسالة تانية")}" target="_blank" rel="noopener">فتح واتساب الرئيس</a>
+  <button class="btn sec" onclick="closeModal()">إغلاق</button>`);
+  $("#rcopy").onclick=()=>{const t=$("#rcode");t.select();t.setSelectionRange(0,999999);try{document.execCommand("copy")}catch(e){};if(navigator.clipboard)navigator.clipboard.writeText(code).catch(()=>{});$("#rcopy").textContent="تم النسخ"};
+}
+function dImp(el){
+  el.innerHTML=`<div class="card"><h3>استيراد نتيجة عضو</h3><p class="muted">الصق كود النتيجة اللي العضو بعتهولك (يبدأ بـ SANAARES1:) ثم اضغط استيراد. النتيجة هتتضاف هنا وتقدر تصححها من تبويب النتائج والتصحيح.</p>
+  <textarea id="imp" rows="8" dir="ltr" style="font-size:11px"></textarea><div class="err" id="impe"></div><button class="btn" id="impb">استيراد</button><div class="muted" id="impok"></div></div>`;
+  $("#impb").onclick=()=>{
+    const raw=$("#imp").value.replace(/\s+/g,"");const err=$("#impe"),ok=$("#impok");
+    err.textContent="";ok.textContent="";
+    const i=raw.indexOf("SANAARES1:");if(i<0){err.textContent="الكود مش صحيح (لازم يبدأ بـ SANAARES1:)";return}
+    let p;try{p=JSON.parse(decodeURIComponent(escape(atob(raw.slice(i+10)))))}catch(e){err.textContent="الكود تالف أو ناقص";return}
+    if(!p||!p.name||!Array.isArray(p.at)){err.textContent="الكود مش مفهوم";return}
+    const key=nameKey(p.name);
+    if(!db.users[key])db.users[key]={name:p.name,attempts:[],medals:[],joined:Date.now()};
+    const U=db.users[key];U.name=p.name;
+    let added=0,skipped=0;
+    p.at.forEach(a=>{
+      if(U.attempts.some(x=>x.field===a.f)){skipped++;return}
+      const b=bankFor(a.f);if(!b.ready){skipped++;return}
+      const all=[...b.med,...b.hard,...b.essay];
+      const qs=[],ans=[];let mcq=0;
+      a.a.forEach(x=>{
+        const q=all.find(z=>z.id===x.id);
+        if(!q){qs.push({q:"(سؤال غير موجود في البنك)",o:["-","-"],a:1,id:x.id});ans.push(null);return}
+        if(q.essay){qs.push({q:q.q,essay:true,id:q.id});ans.push(x.v===null?"":x.v);return}
+        const correct=q.o[q.a],chosen=(x.v===null?null:x.v);
+        const right=chosen===correct;
+        qs.push({q:q.q,o:[chosen===null?"(لا إجابة)":chosen,correct],a:1,id:q.id});
+        ans.push(right?1:0);if(right)mcq++;
+      });
+      U.attempts.push({field:a.f,exam:a.n,mcq,graded:null,time:a.t||0,cheats:a.c||0,ts:a.ts||Date.now(),qs,ans,imported:true});
+      added++;
+    });
+    DB.save(db);
+    ok.textContent=added?`تم استيراد ${added} نتيجة لـ ${p.name}`+(skipped?` (تخطي ${skipped} موجودة بالفعل)`:""):`مفيش جديد (${skipped} محاولة موجودة بالفعل)`;
+  };
 }
 // ---------- medal JPG ----------
 function downloadMedal(u,m){

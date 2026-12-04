@@ -1,0 +1,44 @@
+const cdp=require("./cdp.js");const U="http://localhost:8123/index.html";
+const nav=t=>`[...document.querySelectorAll('nav button')].find(x=>x.innerText.includes('${t}')).click()`;
+cdp(async b=>{
+ const login=async c=>{await b.ev(`document.querySelector('#code').value='${c}';document.querySelector('#go').click()`);await b.wait(600)};
+ await b.go(U);await b.ev("localStorage.clear()");await b.go(U);
+ await b.ev("window.__errs=[];window.addEventListener('error',e=>__errs.push(e.message))");
+ await login('2MZGYA');
+ await b.ev(`if(document.querySelector('#nm')){document.querySelector('#nm').value='سلمى خالد إبراهيم';document.querySelector('#sv').click()}`);await b.wait(300);
+ await b.ev(`document.querySelector('[data-go=home]').click()`);await b.wait(250);
+ await b.ev(`document.querySelector('[data-f=general]').click()`);await b.wait(250);await b.ev(`document.querySelector('#st').click()`);await b.wait(350);
+ for(let i=0;i<10;i++){await b.ev(`document.querySelectorAll('.opt')[0].click()`);await b.wait(25)}
+ for(let i=0;i<5;i++){await b.ev(`document.querySelector('#es').value='القراءة مهمة جدا لأنها توسع الفكر وتزيد المعرفة عند الإنسان في كل المجالات.';document.querySelector('#nx').click()`);await b.wait(40)}
+ await b.ev(`document.querySelector('#hm').click()`);await b.wait(200);
+ await b.ev(nav('ملفي'));await b.wait(400);
+ console.log("profile-page:",(await b.ev("document.querySelector('#app').innerText")).replace(/\n/g," | ").slice(0,80));
+ await b.shot("/downloads/shots/93-profile-send.png");
+ await b.ev(`document.querySelector('#sendres').click()`);await b.wait(400);
+ const code=String(await b.ev(`document.querySelector('#rcode')?document.querySelector('#rcode').value:'MISSING'`));
+ console.log("code-len:",code.length,code.slice(0,26));
+ await b.shot("/downloads/shots/94-send-code.png");
+ await b.ev(`closeModal()`);
+ await b.ev("localStorage.removeItem('sanaa_session_v1')");await b.go(U);
+ await login('801012');await b.wait(200);
+ await b.ev(`document.querySelector('[data-go=dash]').click()`);await b.wait(300);
+ await b.ev(`document.querySelector('[data-t=imp]').click()`);await b.wait(300);
+ await b.ev(`document.querySelector('#imp').value=${JSON.stringify(code)}`);
+ await b.shot("/downloads/shots/95-import-box.png");
+ await b.ev(`document.querySelector('#impb').click()`);await b.wait(400);
+ console.log("import:",await b.ev("document.querySelector('#impok').innerText"),"|err:",await b.ev("document.querySelector('#impe').innerText"));
+ await b.shot("/downloads/shots/96-import-done.png");
+ await b.ev(`document.querySelector('[data-t=res]').click()`);await b.wait(400);
+ console.log("res:",(await b.ev("document.querySelector('#dbody').innerText")).replace(/\n/g," | ").slice(0,220));
+ await b.shot("/downloads/shots/97-imported-ungraded.png");
+ await b.ev(`document.querySelector('details').open=true`);await b.wait(250);
+ await b.shot("/downloads/shots/98-imported-answers.png");
+ await b.ev(`document.querySelector('[data-sv]').click()`);await b.wait(400);
+ console.log("graded:",(await b.ev("document.querySelector('#dbody').innerText")).replace(/\n/g," | ").slice(0,150));
+ await b.ev(`document.querySelector('[data-t=set]').click()`);await b.wait(300);
+ await b.ev(`document.querySelector('#pb').checked=true;document.querySelector('#svs').click()`);await b.wait(300);
+ await b.ev(nav('المتصدرين'));await b.wait(400);
+ console.log("board:",(await b.ev("document.querySelector('#app').innerText")).replace(/\n/g," | ").slice(0,220));
+ await b.shot("/downloads/shots/99-board-imported.png");
+ console.log("errors:",JSON.stringify(await b.ev("__errs")));
+});
