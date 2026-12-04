@@ -8,6 +8,10 @@ const F=id=>FIELDS.find(f=>f.id===id);
 async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("sanaa:"+s.toUpperCase()));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 // ---------- storage (local; cloud adapter plugs in here) ----------
 const KEY="sanaa_db_v1", SKEY="sanaa_session_v1", AKEY="sanaa_active_v1";
+const APPVER=(()=>{try{const s=(document.currentScript&&document.currentScript.src)||"";const m=s.match(/[?&]v=([A-Za-z0-9._-]+)/);return m?m[1]:""}catch(e){return ""}})();
+function verCard(){return `<div class="card"><h3>إصدار الموقع</h3><div class="muted">الإصدار اللي شغال عندك دلوقتي: <b id="verNow">${esc(APPVER||"غير معروف")}</b></div><button class="btn sm sec" id="verChk">تحقق من آخر إصدار</button><div class="muted" id="verMsg"></div></div>`}
+function wireVer(){const b=$("#verChk");if(!b)return;b.onclick=async()=>{const m=$("#verMsg");if(m)m.textContent="جاري التحقق...";try{const r=await fetch("index.html?x="+Date.now(),{cache:"no-store"});const t=await r.text();const mm=t.match(/app\.js\?v=([A-Za-z0-9._-]+)/);const latest=mm?mm[1]:"";if(!m)return;if(!latest){m.textContent="مش قادر أقرأ آخر إصدار";return}m.textContent=(latest===APPVER)?("عندك آخر إصدار ("+latest+")"):("فيه إصدار أحدث: "+latest+" — اقفل الصفحة وافتحها تاني عشان يتحمّل")}catch(e){if(m)m.textContent="مفيش نت دلوقتي، جرّب تاني"}}}
+
 const DB={
   load(){try{return JSON.parse(localStorage.getItem(KEY))||{users:{}}}catch(e){return {users:{}}}},
   save(d){localStorage.setItem(KEY,JSON.stringify(d))}
@@ -215,11 +219,13 @@ function settings(){
   app.innerHTML=`<div class="card"><h2>الإعدادات</h2><div class="row"><div><b>${esc(nm)}</b><div class="muted">${me.president?"حساب إداري":"حساب عضو"}</div></div></div></div>
   ${me.president?"":`<div class="card"><h3>الاسم الثلاثي</h3><input id="sn" value="${esc(user().name)}" style="text-align:right"><div class="err" id="se"></div><button class="btn sm" id="ssn">حفظ الاسم</button></div>`}
   <div class="card"><h3>العرض</h3><label class="row"><span>تكبير الخط</span><input type="checkbox" id="bg" style="width:28px;height:28px" ${p.big?"checked":""}></label></div>
-  <div class="card"><h3>عن الموقع</h3><p class="muted">مبادرة صناع الأثر · منصة الاختبارات الإلكترونية<br>رئيس المبادرة: محمد إبراهيم عبدالخالق<br>الإصدار 1.0</p></div>
+  <div class="card"><h3>عن الموقع</h3><p class="muted">مبادرة صناع الأثر · منصة الاختبارات الإلكترونية<br>رئيس المبادرة: محمد إبراهيم عبدالخالق<br>الإصدار ${esc(APPVER||"1.0")}</p></div>
+  ${verCard()}
   <button class="btn" id="lo">تسجيل الخروج</button>`;
   $("#bg").onchange=e=>{localStorage.setItem("sanaa_prefs",JSON.stringify({big:e.target.checked}));applyPrefs()};
   const sv=$("#ssn");if(sv)sv.onclick=async()=>{const v=$("#sn").value.trim();if(v.split(/\s+/).filter(Boolean).length<3){$("#se").textContent="اكتب الاسم الثلاثي الحقيقي";return}user().name=v;DB.save(db);adoptNameEntry(v);const ok=await cloudPushMember(user());$("#se").textContent=ok?"تم الحفظ":"اتحفظ على التليفون، وهيترفع للسحابة أول ما النت يرجع"};
   $("#lo").onclick=()=>{if(confirm("تسجيل الخروج؟"))logout()};
+  wireVer();
 }
 // ---------- leaderboard ----------
 function boardRows(fid){
@@ -307,7 +313,8 @@ function dSet(el){
   <div class="card"><h3>تصحيحات قديمة على التليفون</h3><p class="muted">لو صححت نتايج قبل التحديث، الزر ده يدوّر عليها في ذاكرة المتصفح ويوصلها بالنتايج المسترجعة (اسم العضو + رقم الامتحان) من غير ما يمسح أي حاجة.</p><button class="btn sec" id="mg">دمج التصحيحات القديمة</button><div class="muted" id="mgm"></div></div>
   <div class="card"><h3>الأفضل في كل مجال</h3><table><tr><th>المجال</th><th>الأول</th><th>الدرجة</th></tr>${FIELDS.map(f=>{const r=boardRows(f.id)[0];return `<tr><td>${f.name}</td><td>${r?esc(r.name):"-"}</td><td>${r?sfmt(r.s)+"/"+TOTAL:"-"}</td></tr>`}).join("")}</table><p class="muted">تظهر بعد التصحيح</p></div>
   <div class="card"><h3>منح وسام</h3>${us.length?`<select id="mu">${us.map(([k,u])=>`<option value="${k}">${esc(u.name)}</option>`).join("")}</select><select id="mt">${MEDALS.map(m=>`<option value="${m.id}">${m.name}</option>`).join("")}</select><select id="mf">${FIELDS.map(f=>`<option value="${f.id}">${f.name}</option>`).join("")}</select><button class="btn" id="aw">منح الوسام</button><div class="muted" id="awm"></div>`:'<p class="muted">لا يوجد أعضاء بعد</p>'}</div>
-  <div class="card"><h3>سحب وسام</h3>${(()=>{const rr=[];Object.entries(db.users).forEach(([k,u])=>(u.medals||[]).forEach((m,i)=>rr.push({k,u,m,i})));return rr.length?rr.map(r=>`<div class="row"><span>${esc(r.u.name)} · ${esc(medalName(r.m.type))} · ${r.m.field?esc(F(r.m.field).name):"عام"}</span><button class="btn sm red" data-rv="${r.k}|${r.i}">سحب</button></div>`).join(""):'<p class="muted">مفيش أوسمة ممنوحة</p>'})()}<div class="muted" id="rvm"></div></div>`;
+  <div class="card"><h3>سحب وسام</h3>${(()=>{const rr=[];Object.entries(db.users).forEach(([k,u])=>(u.medals||[]).forEach((m,i)=>rr.push({k,u,m,i})));return rr.length?rr.map(r=>`<div class="row"><span>${esc(r.u.name)} · ${esc(medalName(r.m.type))} · ${r.m.field?esc(F(r.m.field).name):"عام"}</span><button class="btn sm red" data-rv="${r.k}|${r.i}">سحب</button></div>`).join(""):'<p class="muted">مفيش أوسمة ممنوحة</p>'})()}<div class="muted" id="rvm"></div></div>${verCard()}`;
+  wireVer();
   $("#svs").onclick=()=>{db.settings.announce=$("#an").value.trim()||SETTINGS_DEFAULT.announce;db.settings.published=$("#pb").checked;DB.save(db);publishResults();dash()};
   const pba=$("#puball");if(pba)pba.onclick=async()=>{db.settings.announce=$("#an").value.trim()||SETTINGS_DEFAULT.announce;db.settings.published=true;DB.save(db);
     const n=await publishResults();const m=$("#pubm");if(m)m.textContent=n?("تم النشر — النتايج اتبعتت مشفرة لـ "+n+" عضو"):"مفيش أعضاء مفعّلين لسه — كل عضو يفتح الموقع مرة الأول، وبعدها اضغط نشر تاني";dash()};
