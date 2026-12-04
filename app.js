@@ -96,7 +96,7 @@ function askKey(){
 function afterLogin(){
   if(me.president){
     go("menu");
-    (async()=>{try{await initPresKeys();await ensurePresPub();if(db.seenRst!=="v2m8"){db.relaySeen={};db.seenRst="v2m8";DB.save(db)}await syncNow()}catch(e){}})();
+    (async()=>{try{await initPresKeys();await ensurePresPub();if(db.seenRst!=="v2m11"){db.relaySeen={};db.seenRst="v2m11";DB.save(db)}await syncNow()}catch(e){}})();
     return;
   }
   if(!user().name)return askName();
