@@ -406,7 +406,7 @@ async function dRelay(el){
   const pull=async()=>{
     const msg=$("#rmsg");msg.textContent="جاري السحب...";
     let msgs=[];try{msgs=await relayPull()}catch(e){msg.textContent="مش قادر أوصل للقناة، اتأكد من الإنترنت";return}
-    let added=0,dup=0,bad=0,waiting=0;
+    let added=0,dup=0,bad=0,waiting=0;const part=[];
     const pend={},ids={};
     for(const m of msgs){
       if(seen[m.id]){dup++;continue}
@@ -419,7 +419,7 @@ async function dRelay(el){
     }
     Object.entries(pend).forEach(([k,x])=>{
       const idx=Object.keys(x.parts).map(Number).sort((a,b)=>a-b);
-      if(idx.length<(x.base.pn||1)){waiting++;return}
+      if(idx.length<(x.base.pn||1)){waiting++;part.push(`${x.base.n} · ${F(x.base.f).name} (${idx.length}/${x.base.pn||1})`);return}
       const merged={...x.base,a:[].concat(...idx.map(i=>x.parts[i]))};
       added+=importPayload(merged,(ids[k]||[])[0]||null);
       (ids[k]||[]).forEach(id=>seen[id]=1);
@@ -429,7 +429,7 @@ async function dRelay(el){
     Object.values(db.users).forEach(u=>(u.attempts||[]).forEach(a=>{if(a.relayId)got.push([a.ts||0,u.name,F(a.field).name])}));
     got.sort((x,y)=>y[0]-x[0]);
     msg.textContent=`وصل ${msgs.length} رسالة · جديد ${added} · مكرر ${dup}${bad?` · مش مقروء ${bad}`:""}${waiting?` · ${waiting} لسه بتكمل`:""}`;
-    $("#rlist").textContent=got.length?got.slice(0,8).map(g=>`${g[1]} · ${g[2]}`).join(" · "):"مفيش نتائج واردة";
+    $("#rlist").textContent=(got.length?got.slice(0,8).map(g=>`${g[1]} · ${g[2]}`).join(" · "):"مفيش نتائج واردة")+(part.length?`\nناقص (محتاج يفتح الموقع تاني): ${part.join(" · ")}`:"");
   };
   $("#rpull").onclick=pull;
   await pull();
