@@ -1,0 +1,37 @@
+name: relay-log
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: relay-log
+  cancel-in-progress: false
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Checkout data branch
+        uses: actions/checkout@v4
+        with:
+          ref: data
+          path: data
+      - name: Archive new messages
+        run: |
+          cd data
+          RELAY_TOPIC=sanaa-9hhs8tfzgqr8hqkuqj9ree MIN_TIME=1796417619 python3 ../dev/archive.py || true
+      - name: Commit
+        run: |
+          cd data
+          git config user.name "sanaa-archiver"
+          git config user.email "801012801012@users.noreply.github.com"
+          if [ -n "$(git status --porcelain)" ]; then
+            git add -A
+            git commit -m "log $(date -u +%FT%TZ)"
+            git push
+          else
+            echo "no changes"
+          fi
