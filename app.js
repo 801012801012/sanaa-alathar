@@ -72,7 +72,9 @@ function login(){
     try{if(me.president){await initPresKeys()}else{await initMemberKey(c)}}catch(e){}
     localStorage.setItem(SKEY,JSON.stringify(me));
     if(!me.president&&!db.users[me.id])db.users[me.id]={name:"",attempts:[],medals:[],joined:Date.now()};
-    DB.save(db);afterLogin();
+    DB.save(db);
+    if(!me.president&&!user().name){$("#err").textContent="جاري تحميل بياناتك...";try{await syncRetry(2)}catch(e){}}
+    afterLogin();
   };
 }
 function askKey(){
@@ -499,6 +501,7 @@ async function archiveSync(){
 }
 function applyOwnAttempt(pay){
   const u=user();if(!u)return;
+  if(pay&&pay.name&&!u.name)u.name=pay.name;
   u.attempts=u.attempts||[];
   const ex=u.attempts.find(a=>a.field===pay.field);
   const rec={field:pay.field,exam:pay.exam,mcq:pay.mcq||0,mcqOv:pay.mcqOv||null,graded:pay.graded||null,time:pay.time||0,cheats:pay.cheats||0,ts:pay.ts,qs:pay.qs||null,ans:pay.ans||null,partial:!!pay.partial,missing:pay.missing||null,parts:pay.parts||null,sent:true,cloud:true};
