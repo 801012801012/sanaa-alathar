@@ -243,10 +243,11 @@ function board(fid){
 // ---------- president ----------
 let dtab="rel";
 function dash(){
+  if(me&&me.president){try{const mr=mergeOldGrades();if(mr.changed||mr.dups)setTimeout(()=>toast("تم دمج تصحيحاتك القديمة في النتائج"),400)}catch(e){}}
   const tabs=[["res","النتائج والتصحيح"],["rel","النتائج الواردة"],["imp","استيراد يدوي"],["mem","الأعضاء"],["q","الأسئلة"],["cnt","المحتوى"],["exp","تصدير الدرجات"],["set","الإعدادات والأوسمة"]];
   app.innerHTML=`<div class="card"><h2>${me.admin?"لوحة إدارة الموقع":"لوحة رئيس المبادرة"}</h2><div>${tabs.map(([k,t])=>`<button class="btn sm ${k===dtab?"":"sec"}" data-t="${k}">${t}</button>`).join(" ")}</div></div><div id="dbody"></div>`;
   app.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{dtab=b.dataset.t;dash()});
-  setTimeout(async()=>{let n=0;for(const uu of Object.values(db.users)){for(const md of (uu.medals||[])){if(md.sent)continue;try{await pushMedal(uu.name,md);n++}catch(e){}}}for(const rv of (db.revoked||[])){if(rv.sent)continue;try{await pushRevoke(rv);n++}catch(e){}}if(n)DB.save(db)},1200);
+  setTimeout(async()=>{let n=0;for(const uu of Object.values(db.users)){for(const md of (uu.medals||[])){if(md.sent)continue;try{await pushMedal(uu.name,md);n++}catch(e){}}}for(const uu of Object.values(db.users)){for(const at of (uu.attempts||[])){if(!at.graded||at.gsent)continue;try{if(await pushGrade(uu,at)){at.gsent=true;n++}}catch(e){}}}for(const rv of (db.revoked||[])){if(rv.sent)continue;try{await pushRevoke(rv);n++}catch(e){}}if(n)DB.save(db)},1200);
   setTimeout(async()=>{if(!cloudOn())return;try{const n=await cloudPull();if(n)({res:dRes,rel:dRelay,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,exp:dExport,set:dSet})[dtab]($("#dbody"))}catch(e){}},700);
   ({res:dRes,rel:dRelay,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,exp:dExport,set:dSet})[dtab]($("#dbody"));
 }
@@ -303,12 +304,14 @@ function dSet(el){
   <label class="row" style="margin-top:8px"><span>نشر النتائج للأعضاء</span><input type="checkbox" id="pb" style="width:28px;height:28px" ${db.settings.published?"checked":""}></label><button class="btn" id="svs">حفظ</button>
   <button class="btn" id="puball">نشر النتائج للجميع الآن</button><div class="muted" id="pubm"></div></div>
   <div class="card"><h3>رفع البيانات للسحابة</h3><p class="muted">لو فيه نتايج أو أوسمة متسجلة على التليفون ده من قبل، الزر ده يرفعها للسحابة مرة واحدة.</p><button class="btn sec" id="upc">رفع البيانات الحالية</button><div class="muted" id="upcm"></div></div>
+  <div class="card"><h3>تصحيحات قديمة على التليفون</h3><p class="muted">لو صححت نتايج قبل التحديث، الزر ده يدوّر عليها في ذاكرة المتصفح ويوصلها بالنتايج المسترجعة (اسم العضو + رقم الامتحان) من غير ما يمسح أي حاجة.</p><button class="btn sec" id="mg">دمج التصحيحات القديمة</button><div class="muted" id="mgm"></div></div>
   <div class="card"><h3>الأفضل في كل مجال</h3><table><tr><th>المجال</th><th>الأول</th><th>الدرجة</th></tr>${FIELDS.map(f=>{const r=boardRows(f.id)[0];return `<tr><td>${f.name}</td><td>${r?esc(r.name):"-"}</td><td>${r?sfmt(r.s)+"/"+TOTAL:"-"}</td></tr>`}).join("")}</table><p class="muted">تظهر بعد التصحيح</p></div>
   <div class="card"><h3>منح وسام</h3>${us.length?`<select id="mu">${us.map(([k,u])=>`<option value="${k}">${esc(u.name)}</option>`).join("")}</select><select id="mt">${MEDALS.map(m=>`<option value="${m.id}">${m.name}</option>`).join("")}</select><select id="mf">${FIELDS.map(f=>`<option value="${f.id}">${f.name}</option>`).join("")}</select><button class="btn" id="aw">منح الوسام</button><div class="muted" id="awm"></div>`:'<p class="muted">لا يوجد أعضاء بعد</p>'}</div>
   <div class="card"><h3>سحب وسام</h3>${(()=>{const rr=[];Object.entries(db.users).forEach(([k,u])=>(u.medals||[]).forEach((m,i)=>rr.push({k,u,m,i})));return rr.length?rr.map(r=>`<div class="row"><span>${esc(r.u.name)} · ${esc(medalName(r.m.type))} · ${r.m.field?esc(F(r.m.field).name):"عام"}</span><button class="btn sm red" data-rv="${r.k}|${r.i}">سحب</button></div>`).join(""):'<p class="muted">مفيش أوسمة ممنوحة</p>'})()}<div class="muted" id="rvm"></div></div>`;
   $("#svs").onclick=()=>{db.settings.announce=$("#an").value.trim()||SETTINGS_DEFAULT.announce;db.settings.published=$("#pb").checked;DB.save(db);publishResults();dash()};
   const pba=$("#puball");if(pba)pba.onclick=async()=>{db.settings.announce=$("#an").value.trim()||SETTINGS_DEFAULT.announce;db.settings.published=true;DB.save(db);
     const n=await publishResults();const m=$("#pubm");if(m)m.textContent=n?("تم النشر — النتايج اتبعتت مشفرة لـ "+n+" عضو"):"مفيش أعضاء مفعّلين لسه — كل عضو يفتح الموقع مرة الأول، وبعدها اضغط نشر تاني";dash()};
+  const mgb=$("#mg");if(mgb)mgb.onclick=async()=>{const box=$("#mgm");if(box)box.textContent="جاري الدمج...";let r;try{r=mergeOldGrades()}catch(e){if(box)box.textContent="حصل خطأ: "+e.message;return}let sent=0;for(const uu of Object.values(db.users)){for(const at of (uu.attempts||[])){if(!at.graded||at.gsent)continue;try{if(await pushGrade(uu,at)){at.gsent=true;sent++}}catch(e){}}}if(sent)DB.save(db);if(box)box.textContent="المحاولات: "+r.entries+" · اتدمج "+r.changed+" · اتشال "+r.dups+" تكرار · محاولات مصححة: "+r.graded+" · اتبعت للعضو: "+sent};
   const upc=$("#upc");if(upc)upc.onclick=async()=>{const m=$("#upcm");if(m)m.textContent="جاري الرفع...";const n=await cloudPushMine();if(m)m.textContent=n?("تم رفع "+n+" عنصر للسحابة"):"مفيش حاجة جديدة تترفع"};
   if(us.length)$("#aw").onclick=async()=>{const k=$("#mu").value;const uu=db.users[k];
     const md={type:$("#mt").value,field:$("#mf").value,ts:Date.now(),sent:false};
@@ -551,7 +554,7 @@ function importV2Attempt(id,name,pay){
   U.attempts=U.attempts||[];
   const ex=U.attempts.find(a=>a.field===pay.field&&a.ts===pay.ts);
   const rec={field:pay.field,exam:pay.exam,mcq:pay.mcq||0,mcqOv:pay.mcqOv||null,graded:pay.graded||null,time:pay.time||0,cheats:pay.cheats||0,ts:pay.ts,qs:pay.qs||null,ans:pay.ans||null,partial:!!pay.partial,missing:pay.missing||null,parts:pay.parts||null,imported:true,relayId:"v2-"+pay.ts};
-  if(ex)Object.assign(ex,rec);else U.attempts.push(rec);
+  if(ex)mergeAttempt(ex,rec);else U.attempts.push(rec);
   return 1;
 }
 function v1ToAttempt(p){
@@ -581,13 +584,51 @@ function v1ToAttempt(p){
   if(!ok)return null;
   return {field:p.f,exam:p.x,mcq,graded:null,time:p.t||0,cheats:p.c||0,ts:p.ts||Date.now(),qs,ans,imported:true,v1:true};
 }
+// ---------- recover grades made before the update (old data on this phone) ----------
+function looseName(x){let s=(x||"").trim().replace(/\s+/g," ").replace(/[\u064B-\u0652\u0640]/g,"");return s.replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").replace(/ؤ/g,"و").replace(/ئ/g,"ي").toLowerCase()}
+function attSame(a,b){if(!a||!b||a.field!==b.field)return false;if(a.exam&&b.exam)return a.exam===b.exam;return a.ts===b.ts}
+function mergeAttempt(ex,rec){
+  if(!ex||!rec)return ex;
+  const g=ex.graded||null,ov=ex.mcqOv||null;
+  Object.keys(rec).forEach(k=>{const v=rec[k];if(v===undefined||v===null)return;if((k==="qs"||k==="ans")&&Array.isArray(ex[k])&&ex[k].length&&(!Array.isArray(v)||!v.length))return;ex[k]=v});
+  if(g)ex.graded=g;
+  if(ov)ex.mcqOv=ov;
+  return ex;
+}
+function backupDB(){try{localStorage.setItem("sanaa_db_backup_"+Date.now(),JSON.stringify(db))}catch(e){}}
+function mergeOldGrades(){
+  let changed=0,dups=0;const before=JSON.stringify(db.users||{});
+  // 1) any older copy of the data still sitting in this browser's storage
+  const extra=[];
+  try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!k||k===KEY||k===SKEY||k===AKEY||k===KEYSTORE||k===PRESSTORE)continue;if(k.indexOf("sanaa")<0)continue;const o=JSON.parse(localStorage.getItem(k));if(o&&o.users&&typeof o.users==="object")extra.push(o.users)}}catch(e){}
+  extra.forEach(us=>{for(const k in us){const u=us[k];if(!u||!u.name)continue;const key=keyForName(u.name);const U=db.users[key]||(db.users[key]={name:u.name,attempts:[],medals:[],joined:Date.now()});if(!U.name)U.name=u.name;U.attempts=U.attempts||[];(u.attempts||[]).forEach(a=>{const ex=U.attempts.find(z=>attSame(z,a));if(ex)mergeAttempt(ex,a);else{U.attempts.push(a);changed++}})}});
+  // 2) one member showing up twice under slightly different spellings
+  const groups={};
+  for(const k in db.users){const u=db.users[k];if(!u||!u.name)continue;const n=looseName(u.name);(groups[n]=groups[n]||[]).push(k)}
+  for(const n in groups){
+    const ks=groups[n];if(ks.length<2)continue;
+    const score=k=>{const u=db.users[k]||{};return (u.attempts||[]).filter(a=>a.graded).length*10000+(u.attempts||[]).length*10+((u.medals||[]).length)};
+    ks.sort((a,b)=>score(b)-score(a));
+    const pk=ks[0],U=db.users[pk];U.attempts=U.attempts||[];
+    for(const k of ks.slice(1)){
+      const V=db.users[k];if(!V)continue;
+      (V.attempts||[]).forEach(a=>{const ex=U.attempts.find(z=>attSame(z,a));if(ex)mergeAttempt(ex,a);else U.attempts.push(a);changed++});
+      (V.medals||[]).forEach(m=>{U.medals=U.medals||[];if(!U.medals.some(x=>x.type===m.type&&x.ts===m.ts))U.medals.push(m)});
+      if(db.keymap)for(const mk in db.keymap){if(db.keymap[mk]===k)db.keymap[mk]=pk}
+      delete db.users[k];dups++;
+    }
+  }
+  let graded=0;Object.values(db.users).forEach(u=>(u.attempts||[]).forEach(a=>{if(a.graded)graded++}));
+  if(JSON.stringify(db.users)!==before){backupDB();DB.save(db);changed=changed||1}
+  return {changed,dups,graded,entries:Object.keys(db.users).length};
+}
 function importAttemptObj(name,a){
   if(!name||!a)return;
   const k=keyForName(name);
   const U=db.users[k]||(db.users[k]={name,attempts:[],medals:[],joined:Date.now()});
   U.name=name;U.attempts=U.attempts||[];
   const ex=U.attempts.find(z=>z.field===a.field&&z.ts===a.ts);
-  if(ex)Object.assign(ex,a);else U.attempts.push(a);
+  if(ex)mergeAttempt(ex,a);else U.attempts.push(a);
 }
 async function applyRecords(recs){
   const res={att:0,medal:0,grade:0,set:0,inbox:0,skip:0};
@@ -610,7 +651,7 @@ async function applyRecords(recs){
         (paym.att||[]).forEach(x=>{
           const a1=v1ToAttempt(x);if(!a1)return;
           const ex1=um.attempts.find(z=>z.field===a1.field&&z.ts===a1.ts);
-          if(ex1)Object.assign(ex1,a1);else um.attempts.push(a1);
+          if(ex1)mergeAttempt(ex1,a1);else um.attempts.push(a1);
           res.att++;
         });
         continue;
@@ -622,7 +663,7 @@ async function applyRecords(recs){
         const a1=v1ToAttempt(p);if(!a1)continue;
         un.attempts=un.attempts||[];
         const ex1=un.attempts.find(x=>x.field===a1.field&&x.ts===a1.ts);
-        if(ex1)Object.assign(ex1,a1);else un.attempts.push(a1);
+        if(ex1)mergeAttempt(ex1,a1);else un.attempts.push(a1);
         res.att++;continue;
       }
       if(!p||p.v!==2){res.skip++;continue}
@@ -648,6 +689,15 @@ async function applyRecords(recs){
         const pay=await aesDec(k,{iv:p.iv,ct:p.ct});if(!pay)continue;
         if(pay.name&&db.keys[p.id]&&!db.keys[p.id].name)db.keys[p.id].name=pay.name;
         res.att+=importV2Attempt(p.id,pay.name||(db.keys[p.id]||{}).name,pay);continue;
+      }
+      if(p.k==="gname"||p.k==="mname"){
+        if(!me||me.president)continue;
+        const un=user();if(!un||!un.name)continue;
+        let nk=null;try{nk=await aesKey(await nameRawKey(un.name))}catch(e){nk=null}
+        if(!nk)continue;
+        const pay=await aesDec(nk,{iv:p.iv,ct:p.ct});if(!pay)continue;
+        if(p.k==="gname"){applyGrade(pay);res.grade++}else{applyMedal(pay);res.medal++}
+        continue;
       }
       if(p.k==="grade"){
         if(!me||me.president||p.id!==me.id||!MKEY)continue;
@@ -714,10 +764,12 @@ async function autoSend(u){
 }
 function medalName(id){const m=(window.MEDALS||[]).find(x=>x.id===id);return m?m.name:id}
 async function pushMedal(name,md){
-  const id=idOfName(name);if(!id)throw new Error("nokey");
-  const k=await keyOfId(id);if(!k)throw new Error("nokey");
+  const id=idOfName(name);
+  let k=id?await keyOfId(id):null,nm=false;
+  if(!k){try{k=await aesKey(await nameRawKey(name));nm=true}catch(e){k=null}}
+  if(!k)throw new Error("nokey");
   const env=await aesEnc(k,{type:md.type,field:md.field||"",ts:md.ts,act:"add"});
-  await postRecord({v:2,k:"medal",id,iv:env.iv,ct:env.ct});
+  await postRecord({v:2,k:nm?"mname":"medal",id:id||"nm",iv:env.iv,ct:env.ct});
   md.sent=true;
 }
 async function pushRevoke(rv){
@@ -728,10 +780,12 @@ async function pushRevoke(rv){
   rv.sent=true;
 }
 async function pushGrade(u,a){
-  const id=idOfName(u&&u.name);if(!id)return false;
-  const k=await keyOfId(id);if(!k)return false;
+  const id=idOfName(u&&u.name);
+  let k=id?await keyOfId(id):null,nm=false;
+  if(!k&&u&&u.name){try{k=await aesKey(await nameRawKey(u.name));nm=true}catch(e){k=null}}
+  if(!k)return false;
   const env=await aesEnc(k,{field:a.field,graded:a.graded||null,mcqOv:a.mcqOv||null,mcq:mcqOf(a)||0});
-  await postRecord({v:2,k:"grade",id,iv:env.iv,ct:env.ct});
+  await postRecord({v:2,k:nm?"gname":"grade",id:id||"nm",iv:env.iv,ct:env.ct});
   return true;
 }
 async function publishResults(){
@@ -923,7 +977,7 @@ function downloadMedal(u,m){
   x.font="28px Cairo,Tahoma,Arial";x.fillStyle="#444";x.fillText(new Date(m.ts).toLocaleDateString("ar-EG"),540,1270);
   c.toBlob(b=>{const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="وسام-صناع-الأثر.jpg";a.click()},"image/jpeg",.93);
 }
-window.__sanaa={db:()=>db,dec:relayDecrypt,pull:relayPull,topic:RELAY_TOPIC,grades:()=>gradesCanvas(),log:()=>logPull(),apply:m=>applyMsgs(m),arch:()=>archiveSync(),la:()=>lastArch,sync:()=>syncNow(),pi:()=>postInbox(),sre:()=>syncAndEscrow(),mk:()=>!!MKEY,pr:()=>!!PRES,ep:()=>ensurePresPub(),post:o=>postRecord(o),v1:p=>v1ToAttempt(p),nm:x=>normName(x),seen:()=>Object.keys(db.relaySeen||{}).length};
+window.__sanaa={db:()=>db,dec:relayDecrypt,pull:relayPull,topic:RELAY_TOPIC,grades:()=>gradesCanvas(),log:()=>logPull(),apply:m=>applyMsgs(m),arch:()=>archiveSync(),la:()=>lastArch,sync:()=>syncNow(),pi:()=>postInbox(),sre:()=>syncAndEscrow(),mk:()=>!!MKEY,pr:()=>!!PRES,ep:()=>ensurePresPub(),post:o=>postRecord(o),v1:p=>v1ToAttempt(p),nm:x=>normName(x),seen:()=>Object.keys(db.relaySeen||{}).length,pg:(u,a)=>pushGrade(u,a),mg:()=>mergeOldGrades(),dsh:()=>dash()};
 // ---------- grades export ----------
 const SHORTF={general:"العام",recycle:"التدوير",tech:"التقنية",agri:"الزراعة",clean:"النظافة",writers:"الكُتاب",quran:"القرآن",recite:"القراءة",poets:"الشعراء",arts:"الفنون"};
 function gradesTitle(){return (db.settings.school||"").trim()||"مبادرة صناع الأثر"}
