@@ -247,7 +247,7 @@ function dash(){
   const tabs=[["res","النتائج والتصحيح"],["rel","النتائج الواردة"],["imp","استيراد يدوي"],["mem","الأعضاء"],["q","الأسئلة"],["cnt","المحتوى"],["exp","تصدير الدرجات"],["set","الإعدادات والأوسمة"]];
   app.innerHTML=`<div class="card"><h2>${me.admin?"لوحة إدارة الموقع":"لوحة رئيس المبادرة"}</h2><div>${tabs.map(([k,t])=>`<button class="btn sm ${k===dtab?"":"sec"}" data-t="${k}">${t}</button>`).join(" ")}</div></div><div id="dbody"></div>`;
   app.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{dtab=b.dataset.t;dash()});
-  setTimeout(async()=>{let n=0;for(const uu of Object.values(db.users)){for(const md of (uu.medals||[])){if(md.sent)continue;try{await pushMedal(uu.name,md);n++}catch(e){}}}for(const uu of Object.values(db.users)){for(const at of (uu.attempts||[])){if(!at.graded||at.gsent)continue;try{if(await pushGrade(uu,at)){at.gsent=true;n++}}catch(e){}}}for(const rv of (db.revoked||[])){if(rv.sent)continue;try{await pushRevoke(rv);n++}catch(e){}}if(n)DB.save(db)},1200);
+  setTimeout(async()=>{let n=0;for(const uu of Object.values(db.users)){for(const md of (uu.medals||[])){if(md.sent)continue;try{await pushMedal(uu.name,md);n++}catch(e){}}}for(const uu of Object.values(db.users)){for(const at of (uu.attempts||[])){if(!at.graded||at.gsent)continue;try{if(await pushGrade(uu,at)){at.gsent=true;n++}}catch(e){}}}if(me&&me.president){try{await publishNames()}catch(e){}}for(const rv of (db.revoked||[])){if(rv.sent)continue;try{await pushRevoke(rv);n++}catch(e){}}if(n)DB.save(db)},1200);
   setTimeout(async()=>{if(!cloudOn())return;try{const n=await cloudPull();if(n)({res:dRes,rel:dRelay,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,exp:dExport,set:dSet})[dtab]($("#dbody"))}catch(e){}},700);
   ({res:dRes,rel:dRelay,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,exp:dExport,set:dSet})[dtab]($("#dbody"));
 }
@@ -492,7 +492,8 @@ async function syncNow(){  const {msgs,logN}=await pullAll();
     delete db.chunks[c];
     try{const p=await relayDecrypt(s);if(p)recs.push(p)}catch(e){}
   }
-  const res=await applyRecords(recs);
+  let res=await applyRecords(recs);
+  if(res.set){db.relaySeen={};DB.save(db);const r2=await applyRecords(recs);["att","medal","grade","inbox"].forEach(k=>{if(r2[k])res[k]=(res[k]||0)+r2[k]})}
   res.logN=logN;res.total=msgs.length;
   return res;
 }
@@ -668,6 +669,13 @@ async function applyRecords(recs){
       }
       if(!p||p.v!==2){res.skip++;continue}
       if(p.k==="prespub"){if(!(me&&me.president)&&p.jwk&&p.jwk.n){db.presPub=p.jwk;db.presPubKid=p.jwk.n.slice(0,8)}continue}
+      if(p.k==="nm"){
+        if(!me||me.president||!MKEY||p.id!==me.id)continue;
+        const payn=await aesDec(MKEY,{iv:p.iv,ct:p.ct});if(!payn||!payn.name)continue;
+        const unn=user();
+        if(unn&&!unn.name){unn.name=payn.name;res.set++}
+        continue;
+      }
       if(p.k==="inbox"){
         if(!me||!me.president)continue;
         if(!PRES)continue;
@@ -778,6 +786,17 @@ async function pushRevoke(rv){
   const env=await aesEnc(k,{type:rv.type,field:rv.field||"",ts:rv.ts,act:"del"});
   await postRecord({v:2,k:"medal",id,iv:env.iv,ct:env.ct});
   rv.sent=true;
+}
+async function publishNames(){
+  if(!PRES)return 0;
+  db.nmPosted=db.nmPosted||{};let n=0;
+  for(const id in (db.keys||{})){
+    const e=db.keys[id];if(!e||!e.name||!e.raw)continue;
+    if(db.nmPosted[id]===normName(e.name))continue;
+    try{const k=await aesKey(b64d(e.raw));const env=await aesEnc(k,{name:e.name});await postRecord({v:2,k:"nm",id,iv:env.iv,ct:env.ct});db.nmPosted[id]=normName(e.name);n++}catch(err){}
+  }
+  if(n)DB.save(db);
+  return n;
 }
 async function pushGrade(u,a){
   const id=idOfName(u&&u.name);
