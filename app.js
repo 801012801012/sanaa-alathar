@@ -30,7 +30,7 @@ function pick(pool,n,no,salt){
   const r=mulberry(no*7919+salt+L);const all=[...Array(L).keys()];for(let i=L-1;i>0;i--){const j=Math.floor(r()*(i+1));[all[i],all[j]]=[all[j],all[i]]}return all.slice(0,n).map(i=>pool[i]);
 }
 function examQuestions(fid,no){const b=bankFor(fid);if(!b.ready)return[];return pick(b.med,5,no,fid.length*131).concat(pick(b.hard,5,no,fid.length*71+3),pick(b.essay,ESSN,no,fid.length*17+5))}
-function shuffleOpts(q,seed){if(q.essay)return q;const r=mulberry(seed);const o=q.o.map((t,i)=>({t,c:i===q.a}));for(let i=3;i>0;i--){const j=Math.floor(r()*(i+1));[o[i],o[j]]=[o[j],o[i]]}return{q:q.q,o:o.map(x=>x.t),a:o.findIndex(x=>x.c)}}
+function shuffleOpts(q,seed){if(q.essay)return q;const r=mulberry(seed);const o=q.o.map((t,i)=>({t,c:i===q.a}));for(let i=3;i>0;i--){const j=Math.floor(r()*(i+1));[o[i],o[j]]=[o[j],o[i]]}return{q:q.q,o:o.map(x=>x.t),a:o.findIndex(x=>x.c),id:q.id}}
 // ---------- helpers ----------
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmt=s=>Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
@@ -168,7 +168,7 @@ function profile(){
   app.innerHTML=`<div class="card hero"><div class="avatar">${esc(u.name.trim()[0]||"؟")}</div><h2>${esc(u.name)}</h2><p class="muted">عضو في مبادرة صناع الأثر</p><div class="stats"><div><b>${u.attempts.length}</b><span>اختبارات</span></div><div><b>${u.medals.length}</b><span>أوسمة</span></div><div><b>${FIELDS.length-u.attempts.length}</b><span>متبقية</span></div></div></div>
   <div class="card"><h3>درجاتي</h3>${u.attempts.length?`<table><tr><th>المجال</th><th>الدرجة</th><th>الوقت</th></tr>${u.attempts.map(a=>`<tr><td>${F(a.field).name}</td><td>${released()&&a.graded?totalOf(a)+"/"+TOTAL:"في انتظار التصحيح"}</td><td>${fmt(a.time)}</td></tr>`).join("")}</table>`:'<p class="muted">لسه ما بدأتش أي اختبار</p>'}</div>
   <div class="card"><h3>أوسمتي</h3>${medalsHtml(u,true)}</div>
-  <div class="card"><h3>إرسال نتيجتي للرئيس</h3><p class="muted">لو نتيجتك مش ظاهرة عند رئيس المبادرة، اضغط الزر وابعت الكود اللي هيظهر لك على واتساب الرئيس. متاح مرة واحدة لكل نتيجة.</p><button class="btn" id="sendres">إرسال نتيجتي للرئيس</button></div>`;
+  <div class="card"><h3>إرسال نتيجتي للرئيس</h3><p class="muted">اضغط الزر وهتتبعت نتيجتك أوتوماتيك لرئيس المبادرة على النت، وتتشال نسخة الإجابات من تليفونك.</p><button class="btn" id="sendres">إرسال نتيجتي للرئيس</button></div>`;
   app.querySelectorAll("[data-dl]").forEach(b=>b.onclick=()=>downloadMedal(u,u.medals[+b.dataset.dl]));
   const sb=$("#sendres");if(sb)sb.onclick=()=>sendResults(u);
 }
@@ -199,12 +199,12 @@ function board(fid){
   $("#bf").onchange=e=>board(e.target.value);
 }
 // ---------- president ----------
-let dtab="res";
+let dtab="rel";
 function dash(){
-  const tabs=[["res","النتائج والتصحيح"],["imp","استيراد نتيجة"],["mem","الأعضاء"],["q","الأسئلة"],["cnt","المحتوى"],["set","الإعدادات والأوسمة"]];
+  const tabs=[["res","النتائج والتصحيح"],["rel","النتائج الواردة"],["imp","استيراد يدوي"],["mem","الأعضاء"],["q","الأسئلة"],["cnt","المحتوى"],["set","الإعدادات والأوسمة"]];
   app.innerHTML=`<div class="card"><h2>${me.admin?"لوحة إدارة الموقع":"لوحة رئيس المبادرة"}</h2><div>${tabs.map(([k,t])=>`<button class="btn sm ${k===dtab?"":"sec"}" data-t="${k}">${t}</button>`).join(" ")}</div></div><div id="dbody"></div>`;
   app.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{dtab=b.dataset.t;dash()});
-  ({res:dRes,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,set:dSet})[dtab]($("#dbody"));
+  ({res:dRes,rel:dRelay,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,set:dSet})[dtab]($("#dbody"));
 }
 function usersList(){return Object.entries(db.users).filter(([k,u])=>u.name)}
 function dRes(el){
@@ -269,8 +269,78 @@ function packResults(u){
     a:a.qs.map((q,i)=>({id:q.id,v:(a.ans[i]===undefined||a.ans[i]===null)?null:(q.essay?a.ans[i]:q.o[a.ans[i]])}))}))};
   return "SANAARES1:"+btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
 }
-function sendResults(u){
+const RELAY_TOPIC=window.__SANAA_RELAY_TOPIC||new URLSearchParams(location.search).get("t")||"sanaa-9hhs8tfzgqr8hqkuqj9ree";
+const RELAY_PASS="sanaa-relay-v1:"+RELAY_TOPIC+":2026";
+function b64e(buf){const b=new Uint8Array(buf);let s="";for(let i=0;i<b.length;i++)s+=String.fromCharCode(b[i]);return btoa(s)}
+function b64d(str){const s=atob(str);const b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);return b}
+let relayKeyCache=null;
+async function relayKey(){
+  if(relayKeyCache)return relayKeyCache;
+  const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(RELAY_PASS),"PBKDF2",false,["deriveKey"]);
+  relayKeyCache=await crypto.subtle.deriveKey({name:"PBKDF2",salt:new TextEncoder().encode("sanaa-alathar-salt"),iterations:100000,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+  return relayKeyCache;
+}
+async function relayEncrypt(obj){
+  const key=await relayKey();const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(obj)));
+  return "S1:"+b64e(iv)+"."+b64e(ct);
+}
+async function relayDecrypt(str){
+  if(!str||str.indexOf("S1:")!==0)return null;
+  const parts=str.slice(3).split(".");if(parts.length!==2)return null;
+  try{const key=await relayKey();
+    const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64d(parts[0])},key,b64d(parts[1]));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }catch(e){return null}
+}
+async function relayPost(text){
+  const r=await fetch("https://ntfy.sh/"+RELAY_TOPIC,{method:"POST",body:text});
+  if(!r.ok)throw new Error("relay "+r.status);
+  return r.json();
+}
+async function relayPull(){
+  const r=await fetch("https://ntfy.sh/"+RELAY_TOPIC+"/json?poll=1&since=all");
+  if(!r.ok)throw new Error("relay "+r.status);
+  const txt=await r.text();
+  const out=[];
+  txt.split("\n").forEach(l=>{l=l.trim();if(!l)return;try{const m=JSON.parse(l);if(m.event==="message"&&m.message)out.push(m)}catch(e){}});
+  return out;
+}
+function attemptPayload(name,a){
+  return {v:1,n:name,f:a.field,x:a.exam,t:a.time||0,c:a.cheats||0,ts:a.ts||Date.now(),
+    a:(a.qs||[]).map((q,i)=>{
+      const legacy=(q.id===undefined||q.id===null);
+      const o={v:(a.ans[i]===undefined||a.ans[i]===null)?null:(q.essay?a.ans[i]:q.o[a.ans[i]])};
+      if(legacy){o.q=(q.q||"").slice(0,60);o.c=q.essay?null:(q.o[q.a]||"")}else{o.id=q.id}
+      return o})};
+}
+function chunkPayload(p){
+  if(JSON.stringify(p).length<=1200)return [p];
+  const out=[];const per=4;
+  for(let i=0;i<p.a.length;i+=per)out.push(i/per);
+  return out.map((pi)=>({...p,a:p.a.slice(pi*per,pi*per+per),pi,pn:out.length}));
+}
+async function sendResults(u){
   if(!u.attempts.length)return modal(`<h3>مفيش نتائج</h3><p>لسه ما سلمتش أي امتحان.</p><button class="btn" onclick="closeModal()">تمام</button>`);
+  const pend=u.attempts.filter(a=>!a.sent&&a.qs&&a.qs.length);
+  if(!pend.length)return modal(`<h3>نتيجتك اتبعتت خلاص</h3><p>كل نتايجك وصلت للرئيس، ومفيش حاجة على تليفونك تتبعت تاني.</p><button class="btn" onclick="closeModal()">تمام</button>`);
+  modal(`<h3>جاري إرسال النتيجة...</h3><p class="muted">استنى ثانية، متقفلش الصفحة.</p>`);
+  let ok=0,fail=0;
+  for(const a of pend){
+    try{
+      const full=attemptPayload(u.name,a);
+      const chunks=chunkPayload(full);
+      for(const c of chunks)await relayPost(await relayEncrypt(c));
+      a.sent=true;a.sentAt=Date.now();delete a.qs;delete a.ans;delete a.graded;delete a.mcqOv;ok++;
+    }catch(e){fail++}
+  }
+  DB.save(db);
+  modal(`<h3>${ok?"تم إرسال نتيجتك":"الإرسال ما نجحش"}</h3>
+  <p class="muted">${ok?`اتبعتت ${ok} نتيجة للرئيس. اتشالت نسخة الإجابات من تليفونك، ودرجاتك هتظهر هنا بعد ما يصحح.`:"اتأكد من الإنترنت وحاول تاني."}</p>
+  ${fail?`<p class="muted">${fail} نتيجة ما اتبعتتش.</p>`:""}
+  <button class="btn" onclick="closeModal()">تمام</button>`);
+}
+function sendResultsManual(u){
   const code=packResults(u);
   modal(`<h3>كود نتيجتك</h3><p class="muted">انسخ الكود ده وابعته لرئيس المبادرة على واتساب. لو الكود طويل، اضغط "نسخ" وبعدين الصقه في رسالة واتساب.</p>
   <textarea id="rcode" rows="6" dir="ltr" style="font-size:11px">${esc(code)}</textarea>
@@ -278,6 +348,66 @@ function sendResults(u){
   <a class="btn sec" id="rwa" href="https://wa.me/201093136443?text=${encodeURIComponent(code.length<3500?code:"نتيجتي جاهزة، هبعتهالك في رسالة تانية")}" target="_blank" rel="noopener">فتح واتساب الرئيس</a>
   <button class="btn sec" onclick="closeModal()">إغلاق</button>`);
   $("#rcopy").onclick=()=>{const t=$("#rcode");t.select();t.setSelectionRange(0,999999);try{document.execCommand("copy")}catch(e){};if(navigator.clipboard)navigator.clipboard.writeText(code).catch(()=>{});$("#rcopy").textContent="تم النسخ"};
+}
+function importPayload(p,seenId){
+  if(!p||!p.n||!p.a)return 0;
+  const key=nameKey(p.n);
+  if(!db.users[key])db.users[key]={name:p.n,attempts:[],medals:[],joined:Date.now()};
+  const U=db.users[key];U.name=p.n;
+  const stamp=p.ts||Date.now();
+  if(U.attempts.some(x=>x.field===p.f&&(x.ts===stamp||(seenId&&x.relayId===seenId))))return 0;
+  const b=bankFor(p.f);if(!b.ready)return 0;
+  const all=[...b.med,...b.hard,...b.essay];
+  const qs=[],ans=[],ov=[];let mcq=0;
+  p.a.forEach(x=>{
+    let q=(x.id!==undefined&&x.id!==null)?all.find(z=>z.id===x.id):null;
+    if(!q&&x.q){
+      const t=(z)=>z.q===x.q||(z.q&&z.q.indexOf(x.q.slice(0,40))===0);
+      const cand=all.filter(t);
+      q=(x.c&&cand.find(z=>!z.essay&&z.o[z.a]===x.c))||cand[0];
+    }
+    if(!q){qs.push({q:x.q||"(سؤال غير موجود في البنك)",o:["-","-"],a:1,id:x.id});ans.push(null);ov.push(false);return}
+    if(q.essay){qs.push({q:q.q,essay:true,id:q.id});ans.push(x.v===null?"":x.v);return}
+    const correct=q.o[q.a],chosen=(x.v===null?null:x.v),right=chosen===correct;
+    qs.push({q:q.q,o:[chosen===null?"(لا إجابة)":chosen,correct],a:1,id:q.id});
+    ans.push(chosen===null?null:0);ov.push(right);if(right)mcq++;
+  });
+  U.attempts.push({field:p.f,exam:p.x,mcq,mcqOv:ov,graded:null,time:p.t||0,cheats:p.c||0,ts:stamp,qs,ans,imported:true,relayId:seenId||null});
+  return 1;
+}
+async function dRelay(el){
+  const seen=db.relaySeen||(db.relaySeen={});
+  el.innerHTML=`<div class="card"><h3>النتائج الواردة</h3><p class="muted">اضغط تحديث عشان تسحب النتايج اللي الأعضاء بعتوها من تليفوناتهم. القناة بتحفظ الرسايل 12 ساعة بس، فافتح الصفحة دي في نفس اليوم.</p>
+  <button class="btn" id="rpull">تحديث</button><div class="muted" id="rmsg" style="margin-top:8px"></div></div>
+  <div class="card"><h3>آخر ما وصل</h3><div id="rlist" class="muted">لسه ما سحبتش حاجة</div></div>`;
+  const pull=async()=>{
+    const msg=$("#rmsg");msg.textContent="جاري السحب...";
+    let msgs=[];try{msgs=await relayPull()}catch(e){msg.textContent="مش قادر أوصل للقناة، اتأكد من الإنترنت";return}
+    let added=0,dup=0,bad=0,waiting=0;
+    const pend={},ids={};
+    for(const m of msgs){
+      if(seen[m.id]){dup++;continue}
+      const p=(m.message||"").length<100?null:await relayDecrypt(m.message);
+      if(!p){bad++;seen[m.id]=1;continue}
+      const k=p.n+"|"+p.f+"|"+p.ts;
+      pend[k]=pend[k]||{base:p,parts:{}};
+      pend[k].parts[p.pi||0]=p.a;
+      (ids[k]=ids[k]||[]).push(m.id);
+    }
+    Object.entries(pend).forEach(([k,x])=>{
+      const idx=Object.keys(x.parts).map(Number).sort((a,b)=>a-b);
+      if(idx.length<(x.base.pn||1)){waiting++;return}
+      const merged={...x.base,a:[].concat(...idx.map(i=>x.parts[i]))};
+      added+=importPayload(merged,null);
+      (ids[k]||[]).forEach(id=>seen[id]=1);
+    });
+    DB.save(db);
+    const names=usersList().filter(([k,u])=>u.attempts.some(a=>a.relayId)).map(([k,u])=>u.name);
+    msg.textContent=`وصل ${msgs.length} رسالة · جديد ${added} · مكرر ${dup}${bad?` · مش مقروء ${bad}`:""}${waiting?` · ${waiting} لسه بتكمل`:""}`;
+    $("#rlist").textContent=names.length?names.join(" · "):"مفيش نتائج واردة";
+  };
+  $("#rpull").onclick=pull;
+  await pull();
 }
 function dImp(el){
   el.innerHTML=`<div class="card"><h3>استيراد نتيجة عضو</h3><p class="muted">الصق كود النتيجة اللي العضو بعتهولك (يبدأ بـ SANAARES1:) ثم اضغط استيراد. النتيجة هتتضاف هنا وتقدر تصححها من تبويب النتائج والتصحيح.</p>
@@ -331,7 +461,7 @@ function downloadMedal(u,m){
   x.font="28px Cairo,Tahoma,Arial";x.fillStyle="#444";x.fillText(new Date(m.ts).toLocaleDateString("ar-EG"),540,1270);
   c.toBlob(b=>{const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="وسام-صناع-الأثر.jpg";a.click()},"image/jpeg",.93);
 }
-window.__sanaa={db:()=>db};
+window.__sanaa={db:()=>db,dec:relayDecrypt,pull:relayPull,topic:RELAY_TOPIC};
 // ---------- boot ----------
 try{const s=JSON.parse(localStorage.getItem(SKEY));if(s&&(s.president||CODE_HASHES.includes(s.hash))){me=s;if(!me.president&&!db.users[me.id])db.users[me.id]={name:"",attempts:[],medals:[]}}}catch(e){}
 applyPrefs();if(!me)login();else if(!resumeIfAny())afterLogin();
