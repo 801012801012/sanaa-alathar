@@ -214,7 +214,7 @@ function dash(){
   const tabs=[["res","النتائج والتصحيح"],["rel","النتائج الواردة"],["imp","استيراد يدوي"],["mem","الأعضاء"],["q","الأسئلة"],["cnt","المحتوى"],["set","الإعدادات والأوسمة"]];
   app.innerHTML=`<div class="card"><h2>${me.admin?"لوحة إدارة الموقع":"لوحة رئيس المبادرة"}</h2><div>${tabs.map(([k,t])=>`<button class="btn sm ${k===dtab?"":"sec"}" data-t="${k}">${t}</button>`).join(" ")}</div></div><div id="dbody"></div>`;
   app.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{dtab=b.dataset.t;dash()});
-  setTimeout(async()=>{let n=0;for(const uu of Object.values(db.users)){for(const md of (uu.medals||[])){if(md.sent)continue;try{await pushMedal(md,uu.name);n++}catch(e){}}}if(n)DB.save(db)},1200);
+  setTimeout(async()=>{let n=0;for(const uu of Object.values(db.users)){for(const md of (uu.medals||[])){if(md.sent)continue;try{await pushMedal(md,uu.name);n++}catch(e){}}}for(const rv of (db.revoked||[])){if(rv.sent)continue;try{await pushRevoke(rv);n++}catch(e){}}if(n)DB.save(db)},1200);
   ({res:dRes,rel:dRelay,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,set:dSet})[dtab]($("#dbody"));
 }
 function usersList(){return Object.entries(db.users).filter(([k,u])=>u.name)}
@@ -269,14 +269,23 @@ function dSet(el){
   el.innerHTML=`<div class="card"><h3>إعلان النتائج</h3><input id="an" value="${esc(db.settings.announce)}" style="text-align:right"><div class="muted">النص: "النتائج هتنزل ..."</div>
   <label class="row" style="margin-top:8px"><span>نشر النتائج للأعضاء</span><input type="checkbox" id="pb" style="width:28px;height:28px" ${db.settings.published?"checked":""}></label><button class="btn" id="svs">حفظ</button></div>
   <div class="card"><h3>الأفضل في كل مجال</h3><table><tr><th>المجال</th><th>الأول</th><th>الدرجة</th></tr>${FIELDS.map(f=>{const r=boardRows(f.id)[0];return `<tr><td>${f.name}</td><td>${r?esc(r.name):"-"}</td><td>${r?sfmt(r.s)+"/"+TOTAL:"-"}</td></tr>`}).join("")}</table><p class="muted">تظهر بعد التصحيح</p></div>
-  <div class="card"><h3>منح وسام</h3>${us.length?`<select id="mu">${us.map(([k,u])=>`<option value="${k}">${esc(u.name)}</option>`).join("")}</select><select id="mt">${MEDALS.map(m=>`<option value="${m.id}">${m.name}</option>`).join("")}</select><select id="mf">${FIELDS.map(f=>`<option value="${f.id}">${f.name}</option>`).join("")}</select><button class="btn" id="aw">منح الوسام</button><div class="muted" id="awm"></div>`:'<p class="muted">لا يوجد أعضاء بعد</p>'}</div>`;
+  <div class="card"><h3>منح وسام</h3>${us.length?`<select id="mu">${us.map(([k,u])=>`<option value="${k}">${esc(u.name)}</option>`).join("")}</select><select id="mt">${MEDALS.map(m=>`<option value="${m.id}">${m.name}</option>`).join("")}</select><select id="mf">${FIELDS.map(f=>`<option value="${f.id}">${f.name}</option>`).join("")}</select><button class="btn" id="aw">منح الوسام</button><div class="muted" id="awm"></div>`:'<p class="muted">لا يوجد أعضاء بعد</p>'}</div>
+  <div class="card"><h3>سحب وسام</h3>${(()=>{const rr=[];Object.entries(db.users).forEach(([k,u])=>(u.medals||[]).forEach((m,i)=>rr.push({k,u,m,i})));return rr.length?rr.map(r=>`<div class="row"><span>${esc(r.u.name)} · ${esc(medalName(r.m.type))} · ${r.m.field?esc(F(r.m.field).name):"عام"}</span><button class="btn sm red" data-rv="${r.k}|${r.i}">سحب</button></div>`).join(""):'<p class="muted">مفيش أوسمة ممنوحة</p>'})()}<div class="muted" id="rvm"></div></div>`;
   $("#svs").onclick=()=>{db.settings.announce=$("#an").value.trim()||SETTINGS_DEFAULT.announce;db.settings.published=$("#pb").checked;DB.save(db);dash()};
   if(us.length)$("#aw").onclick=async()=>{const k=$("#mu").value;const uu=db.users[k];
     const md={type:$("#mt").value,field:$("#mf").value,ts:Date.now(),sent:false};
     uu.medals.push(md);DB.save(db);
     const box=$("#awm");if(box)box.textContent="جاري إرسال الوسام لصاحب الحساب...";
-    try{await pushMedal(md,uu.name);DB.save(db);if(box)box.textContent="تم منح الوسام واتبعت لصاحب الحساب — هيظهر عنده أول ما يفتح الموقع"}
-    catch(e){if(box)box.textContent="الوسام اتسجل هنا، والإرسال هيتم لوحده لما تفتح اللوحة تاني"}};
+    let m1="تم منح الوسام واتبعت لصاحب الحساب — هيظهر عنده أول ما يفتح الموقع";
+    try{await pushMedal(md,uu.name);DB.save(db)}catch(e){m1="الوسام اتسجل هنا، والإرسال هيتم لوحده لما تفتح اللوحة تاني"}
+    dSet(el);const b1=$("#awm");if(b1)b1.textContent=m1};
+  el.querySelectorAll("[data-rv]").forEach(btn=>btn.onclick=async()=>{
+    const [kk,ii]=btn.dataset.rv.split("|");const uu=db.users[kk];const md=uu&&uu.medals?uu.medals[+ii]:null;if(!md)return;
+    const rv={name:uu.name,type:md.type,field:md.field||"",ts:md.ts,sent:false};
+    uu.medals.splice(+ii,1);db.revoked=db.revoked||[];db.revoked.push(rv);DB.save(db);
+    const box=$("#rvm");if(box)box.textContent="جاري سحب الوسام...";
+    try{await pushRevoke(rv);DB.save(db);dSet(el);const b2=$("#rvm");if(b2)b2.textContent="تم سحب الوسام — هيتشال من تليفون العضو أول ما يفتح الموقع"}
+    catch(e){dSet(el);const b2=$("#rvm");if(b2)b2.textContent="اتسحب هنا، والإرسال هيتم لوحده لما تفتح اللوحة تاني"}});
 }
 // ---------- send / import results (no backend: manual transfer) ----------
 function nameKey(n){let h=5381;for(const c of n)h=((h*33)^c.codePointAt(0))>>>0;return "imp_"+h.toString(16)}
@@ -358,6 +367,8 @@ async function autoSend(u){
 }
 function medalPayload(name,type,field,ts){return {v:1,k:"medal",n:name,m:type,fd:field||"",ts:ts}}
 async function pushMedal(md,name){await relayPost(await relayEncrypt(medalPayload(name,md.type,md.field,md.ts)));md.sent=true}
+function medalName(id){const m=(window.MEDALS||[]).find(x=>x.id===id);return m?m.name:id}
+async function pushRevoke(rv){await relayPost(await relayEncrypt({v:1,k:"medal",act:"del",n:rv.name,m:rv.type,fd:rv.field||"",ts:rv.ts}));rv.sent=true}
 async function autoSync(u){
   if(!u||!u.name)return 0;
   const norm=x=>(x||"").trim().replace(/\s+/g," ");
@@ -368,8 +379,14 @@ async function autoSync(u){
     let p=null;try{p=await relayDecrypt(m.message)}catch(e){continue}
     if(!p||p.k!=="medal"||!p.n)continue;
     if(norm(p.n)!==norm(u.name))continue;
-    const rid="md-"+p.ts+"-"+p.m;
     u.medals=u.medals||[];
+    if(p.act==="del"){
+      const rid="md-"+p.ts+"-"+p.m;
+      const i=u.medals.findIndex(x=>x.relayId===rid||(x.type===p.m&&x.ts===p.ts)||(x.type===p.m&&!x.relayId&&(x.field||"")===(p.fd||"")));
+      if(i>=0){const nm=medalName(u.medals[i].type);u.medals.splice(i,1);DB.save(db);toast("رئيس المبادرة سحب منك "+nm)}
+      continue;
+    }
+    const rid="md-"+p.ts+"-"+p.m;
     if(u.medals.some(x=>x.relayId===rid))continue;
     u.medals.push({type:p.m,field:p.fd||"",ts:p.ts,relayId:rid});
     got++;
