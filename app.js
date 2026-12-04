@@ -233,7 +233,7 @@ function boardRows(fid){
     return db.pubres.filter(r=>fid==="general"||r.f===fid).map(r=>({name:r.n,s:r.s,t:r.t,m:r.m||0})).sort((x,y)=>y.s-x.s||x.t-y.t);
   }
   const rows=[];Object.values(db.users).forEach(u=>{if(!u.name)return;
-    const cands=u.attempts.filter(a=>a.graded&&released()&&(fid==="general"||a.field===fid));
+    const cands=u.attempts.filter(a=>a.graded&&(released()||(me&&me.president))&&(fid==="general"||a.field===fid));
     if(!cands.length)return;
     const a=cands.sort((x,y)=>totalOf(y)-totalOf(x))[0];
     rows.push({name:u.name,s:totalOf(a),t:a.time,m:u.medals.length})});
