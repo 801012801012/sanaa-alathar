@@ -304,6 +304,13 @@ async function relayDecrypt(str){
   }catch(e){return null}
 }
 async function relayPost(text){
+  let last;
+  for(let i=0;i<3;i++){
+    try{return await relayPost1(text)}catch(e){last=e;await new Promise(r=>setTimeout(r,600*(i+1)))}
+  }
+  throw last;
+}
+async function relayPost1(text){
   const r=await fetch("https://ntfy.sh/"+RELAY_TOPIC,{method:"POST",body:text});
   if(!r.ok)throw new Error("relay "+r.status);
   return r.json();
