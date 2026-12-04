@@ -139,7 +139,8 @@ function finish(){
   active=null;localStorage.removeItem(AKEY);setNav("result");result(rec);
 }
 function mcqOf(a){return a.mcqOv?a.mcqOv.filter(Boolean).length:a.mcq}
-function totalOf(a){return a.graded?mcqOf(a)+a.graded.reduce((x,y)=>x+y,0):null}
+function sfmt(n){n=Math.round(Number(n)*10)/10;return Number.isInteger(n)?String(n):n.toFixed(1)}
+function totalOf(a){return a.graded?mcqOf(a)+a.graded.reduce((x,y)=>x+Number(y||0),0):null}
 function released(){return !!db.settings.published}
 function result(rec){
   app.innerHTML=`<div class="card hero"><h2>تم تسليم الامتحان</h2><p>${F(rec.field).name}</p><p><b>في انتظار التصحيح، النتائج هتنزل ${esc(db.settings.announce)}</b></p><button class="btn" id="hm">رجوع للرئيسية</button></div>`;
@@ -171,7 +172,7 @@ function medalsHtml(u,canDl){
 function profile(){
   const u=user();
   app.innerHTML=`<div class="card hero"><div class="avatar">${esc(u.name.trim()[0]||"؟")}</div><h2>${esc(u.name)}</h2><p class="muted">عضو في مبادرة صناع الأثر</p><div class="stats"><div><b>${u.attempts.length}</b><span>اختبارات</span></div><div><b>${u.medals.length}</b><span>أوسمة</span></div><div><b>${FIELDS.length-u.attempts.length}</b><span>متبقية</span></div></div></div>
-  <div class="card"><h3>درجاتي</h3>${u.attempts.length?`<table><tr><th>المجال</th><th>الدرجة</th><th>الوقت</th></tr>${u.attempts.map(a=>`<tr><td>${F(a.field).name}</td><td>${released()&&a.graded?totalOf(a)+"/"+TOTAL:"في انتظار التصحيح"}</td><td>${fmt(a.time)}</td></tr>`).join("")}</table>`:'<p class="muted">لسه ما بدأتش أي اختبار</p>'}</div>
+  <div class="card"><h3>درجاتي</h3>${u.attempts.length?`<table><tr><th>المجال</th><th>الدرجة</th><th>الوقت</th></tr>${u.attempts.map(a=>`<tr><td>${F(a.field).name}</td><td>${released()&&a.graded?sfmt(totalOf(a))+"/"+TOTAL:"في انتظار التصحيح"}</td><td>${fmt(a.time)}</td></tr>`).join("")}</table>`:'<p class="muted">لسه ما بدأتش أي اختبار</p>'}</div>
   <div class="card"><h3>أوسمتي</h3>${medalsHtml(u,true)}</div>
   <div class="card"><h3>نتيجتك بتروح للرئيس لوحدها</h3><p class="muted">أول ما تفتح الموقع، أي نتيجة لسه ما اتبعتتش بتتبعت أوتوماتيك لرئيس المبادرة على النت، وتتشال نسخة الإجابات من تليفونك. لو حابب تتأكد، اضغط الزر.</p><button class="btn sec" id="sendres">تأكيد إرسال النتيجة</button></div>`;
   app.querySelectorAll("[data-dl]").forEach(b=>b.onclick=()=>downloadMedal(u,u.medals[+b.dataset.dl]));
@@ -193,14 +194,18 @@ function settings(){
 }
 // ---------- leaderboard ----------
 function boardRows(fid){
-  const rows=[];Object.values(db.users).forEach(u=>{if(!u.name)return;const a=u.attempts.find(x=>x.field===fid);if(a&&a.graded&&released())rows.push({name:u.name,s:totalOf(a),t:a.time,m:u.medals.length})});
+  const rows=[];Object.values(db.users).forEach(u=>{if(!u.name)return;
+    const cands=u.attempts.filter(a=>a.graded&&released()&&(fid==="general"||a.field===fid));
+    if(!cands.length)return;
+    const a=cands.sort((x,y)=>totalOf(y)-totalOf(x))[0];
+    rows.push({name:u.name,s:totalOf(a),t:a.time,m:u.medals.length})});
   return rows.sort((x,y)=>y.s-x.s||x.t-y.t);
 }
 function board(fid){
   fid=typeof fid==="string"?fid:"general";
   const rows=boardRows(fid);
   app.innerHTML=`<div class="card"><h2>المتصدرين</h2><select id="bf">${FIELDS.map(f=>`<option value="${f.id}" ${f.id===fid?"selected":""}>${f.name}</option>`).join("")}</select>
-  ${rows.length?`<table><tr><th>#</th><th>الاسم</th><th>الدرجة</th><th>الوقت</th><th>الأوسمة</th></tr>${rows.map((r,i)=>`<tr class="${i==0?"rank1":""}"><td>${i==0?"1":i==1?"2":i==2?"3":i+1}</td><td>${esc(r.name)}</td><td>${r.s}/${TOTAL}</td><td>${fmt(r.t)}</td><td>${r.m}</td></tr>`).join("")}</table>`:'<p class="muted">لسه ما فيش نتائج في المجال ده</p>'}</div>`;
+  ${rows.length?`<table><tr><th>#</th><th>الاسم</th><th>الدرجة</th><th>الوقت</th><th>الأوسمة</th></tr>${rows.map((r,i)=>`<tr class="${i==0?"rank1":""}"><td>${i==0?"1":i==1?"2":i==2?"3":i+1}</td><td>${esc(r.name)}</td><td>${sfmt(r.s)}/${TOTAL}</td><td>${fmt(r.t)}</td><td>${r.m}</td></tr>`).join("")}</table>`:'<p class="muted">لسه ما فيش نتائج في المجال ده</p>'}</div>`;
   $("#bf").onchange=e=>board(e.target.value);
 }
 // ---------- president ----------
@@ -215,9 +220,9 @@ function usersList(){return Object.entries(db.users).filter(([k,u])=>u.name)}
 function dRes(el){
   const all=[];usersList().forEach(([k,u])=>u.attempts.forEach((a,ix)=>all.push({k,ix,name:u.name,...a})));
   const pend=all.filter(a=>!a.graded);
-  el.innerHTML=`<div class="card"><h3>تصحيح (${pend.length} في الانتظار)</h3>${all.length?all.sort((a,b)=>b.ts-a.ts).map(a=>`<div class="card"><div class="row"><b>${esc(a.name)} · ${F(a.field).name} · امتحان ${a.exam}</b><span>${a.graded?totalOf(a)+"/"+TOTAL:"لم يُصحح"}</span></div>
+  el.innerHTML=`<div class="card"><h3>تصحيح (${pend.length} في الانتظار)</h3>${all.length?all.sort((a,b)=>b.ts-a.ts).map(a=>`<div class="card"><div class="row"><b>${esc(a.name)} · ${F(a.field).name} · امتحان ${a.exam}</b><span>${a.graded?sfmt(totalOf(a))+"/"+TOTAL:"لم يُصحح"}</span></div>
    <div class="muted">الوقت ${fmt(a.time)} · مرات الخروج ${a.cheats||0}</div>
-   <details><summary>مراجعة وتصحيح</summary>${a.qs.map((q,i)=>q.essay?`<div class="q" style="font-size:15px;margin-top:8px">${esc(q.q)}</div><div class="opt" style="white-space:pre-wrap">${esc(a.ans[i]||"(لا إجابة)")}</div><label>الدرجة من ${ESS_PTS}</label><select data-g="${a.k}|${a.ix}">${[0,1,2].map(n=>`<option ${a.graded&&a.graded[i-MCQN]===n?"selected":""}>${n}</option>`).join("")}</select>`:`<div class="q" style="font-size:15px;margin-top:8px">${i+1}. ${esc(q.q)}</div><div class="muted">إجابة الطالب: ${a.ans[i]===null||a.ans[i]===undefined?"-":esc(q.o[a.ans[i]])} · الصحيحة: ${esc(q.o[q.a])}</div><select data-m="${a.k}|${a.ix}|${i}"><option value="1" ${((a.mcqOv?a.mcqOv[i]:a.ans[i]===q.a))?"selected":""}>صح</option><option value="0" ${((a.mcqOv?a.mcqOv[i]:a.ans[i]===q.a))?"":"selected"}>غلط</option></select>`).join("")}
+   <details><summary>مراجعة وتصحيح</summary>${a.qs.map((q,i)=>q.essay?`<div class="q" style="font-size:15px;margin-top:8px">${esc(q.q)}</div><div class="opt" style="white-space:pre-wrap">${esc(a.ans[i]||"(لا إجابة)")}</div><label>الدرجة من ${ESS_PTS}</label><select data-g="${a.k}|${a.ix}">${[0,0.5,1,1.5,2].map(n=>`<option value="${n}" ${a.graded&&Number(a.graded[i-MCQN])===n?"selected":""}>${n}</option>`).join("")}</select>`:`<div class="q" style="font-size:15px;margin-top:8px">${i+1}. ${esc(q.q)}</div><div class="muted">إجابة الطالب: ${a.ans[i]===null||a.ans[i]===undefined?"-":esc(q.o[a.ans[i]])} · الصحيحة: ${esc(q.o[q.a])}</div><select data-m="${a.k}|${a.ix}|${i}"><option value="1" ${((a.mcqOv?a.mcqOv[i]:a.ans[i]===q.a))?"selected":""}>صح</option><option value="0" ${((a.mcqOv?a.mcqOv[i]:a.ans[i]===q.a))?"":"selected"}>غلط</option></select>`).join("")}
    <button class="btn sm" data-sv="${a.k}|${a.ix}">حفظ التصحيح</button></details></div>`).join(""):'<p class="muted">لا توجد نتائج بعد</p>'}</div>`;
   el.querySelectorAll("[data-sv]").forEach(b=>b.onclick=()=>{const [k,ix]=b.dataset.sv.split("|");const at=db.users[k].attempts[+ix];
     at.graded=[...el.querySelectorAll(`[data-g="${k}|${ix}"]`)].map(x=>+x.value);
@@ -262,7 +267,7 @@ function dSet(el){
   const us=usersList();
   el.innerHTML=`<div class="card"><h3>إعلان النتائج</h3><input id="an" value="${esc(db.settings.announce)}" style="text-align:right"><div class="muted">النص: "النتائج هتنزل ..."</div>
   <label class="row" style="margin-top:8px"><span>نشر النتائج للأعضاء</span><input type="checkbox" id="pb" style="width:28px;height:28px" ${db.settings.published?"checked":""}></label><button class="btn" id="svs">حفظ</button></div>
-  <div class="card"><h3>الأفضل في كل مجال</h3><table><tr><th>المجال</th><th>الأول</th><th>الدرجة</th></tr>${FIELDS.map(f=>{const r=boardRows(f.id)[0];return `<tr><td>${f.name}</td><td>${r?esc(r.name):"-"}</td><td>${r?r.s+"/"+TOTAL:"-"}</td></tr>`}).join("")}</table><p class="muted">تظهر بعد التصحيح</p></div>
+  <div class="card"><h3>الأفضل في كل مجال</h3><table><tr><th>المجال</th><th>الأول</th><th>الدرجة</th></tr>${FIELDS.map(f=>{const r=boardRows(f.id)[0];return `<tr><td>${f.name}</td><td>${r?esc(r.name):"-"}</td><td>${r?sfmt(r.s)+"/"+TOTAL:"-"}</td></tr>`}).join("")}</table><p class="muted">تظهر بعد التصحيح</p></div>
   <div class="card"><h3>منح وسام</h3>${us.length?`<select id="mu">${us.map(([k,u])=>`<option value="${k}">${esc(u.name)}</option>`).join("")}</select><select id="mt">${MEDALS.map(m=>`<option value="${m.id}">${m.name}</option>`).join("")}</select><select id="mf">${FIELDS.map(f=>`<option value="${f.id}">${f.name}</option>`).join("")}</select><button class="btn" id="aw">منح الوسام</button><div class="muted" id="awm"></div>`:'<p class="muted">لا يوجد أعضاء بعد</p>'}</div>`;
   $("#svs").onclick=()=>{db.settings.announce=$("#an").value.trim()||SETTINGS_DEFAULT.announce;db.settings.published=$("#pb").checked;DB.save(db);dash()};
   if(us.length)$("#aw").onclick=()=>{const k=$("#mu").value;db.users[k].medals.push({type:$("#mt").value,field:$("#mf").value,ts:Date.now()});DB.save(db);$("#awm").textContent="تم منح الوسام"};
