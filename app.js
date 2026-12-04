@@ -96,7 +96,7 @@ function askKey(){
 function afterLogin(){
   if(me.president){
     go("menu");
-    (async()=>{try{await initPresKeys();await ensurePresPub();await syncNow()}catch(e){}})();
+    (async()=>{try{await initPresKeys();await ensurePresPub();if(db.seenRst!=="v2m8"){db.relaySeen={};db.seenRst="v2m8";DB.save(db)}await syncNow()}catch(e){}})();
     return;
   }
   if(!user().name)return askName();
@@ -247,7 +247,7 @@ function board(fid){
   $("#bf").onchange=e=>board(e.target.value);
 }
 // ---------- president ----------
-let dtab="rel";
+let dtab="res";
 function dash(){
   if(me&&me.president){try{const mr=mergeOldGrades();if(mr.changed||mr.dups)setTimeout(()=>toast("تم دمج تصحيحاتك القديمة في النتائج"),400)}catch(e){}}
   const tabs=[["res","النتائج والتصحيح"],["rel","النتائج الواردة"],["imp","استيراد يدوي"],["mem","الأعضاء"],["q","الأسئلة"],["cnt","المحتوى"],["exp","تصدير الدرجات"],["set","الإعدادات والأوسمة"]];
@@ -258,7 +258,21 @@ function dash(){
   ({res:dRes,rel:dRelay,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,exp:dExport,set:dSet})[dtab]($("#dbody"));
 }
 function usersList(){return Object.entries(db.users).filter(([k,u])=>u.name)}
+async function refreshArchive(el){
+  db.relaySeen={};DB.save(db);lastArch=0;
+  try{await initPresKeys()}catch(e){}
+  let r=null;try{r=await syncNow()}catch(e){}
+  return r;
+}
 function dRes(el){
+  const all0=[];usersList().forEach(([k,u])=>u.attempts.forEach(a=>all0.push(a)));
+  if(!all0.length){
+    el.innerHTML=`<div class="card"><h3>لسه مفيش نتائج ظاهرة</h3><p class="muted">اضغط الزر وهيجيب كل النتائج من الأرشيف المشفر لوحده. لو فتحت الموقع من واتساب أو متصفح تاني جرّب تفتحه من Chrome أو Safari.</p><button class="btn" id="rfa">تحديث من الأرشيف</button><div class="muted" id="rfm"></div></div>`;
+    const run=async()=>{const m=$("#rfm");if(m)m.textContent="جاري التحميل...";await refreshArchive();const n=usersList().reduce((x,[k,u])=>x+u.attempts.length,0);if(n)dash();else if(m)m.textContent="الأرشيف مفيهوش نتائج لسه أو النت ضعيف، جرّب تاني بعد شوية"};
+    $("#rfa").onclick=run;
+    if(!el.__auto){el.__auto=1;run()}
+    return;
+  }
   const all=[];usersList().forEach(([k,u])=>u.attempts.forEach((a,ix)=>all.push({k,ix,name:u.name,...a})));
   const pend=all.filter(a=>!a.graded);
   el.innerHTML=`<div class="card"><h3>تصحيح (${pend.length} في الانتظار)</h3>${all.length?all.sort((a,b)=>b.ts-a.ts).map(a=>`<div class="card"><div class="row"><b>${esc(a.name)} · ${F(a.field).name} · امتحان ${a.exam}</b><span>${a.graded?sfmt(totalOf(a))+"/"+TOTAL:"لم يُصحح"}</span></div>${a.partial?`<div class="muted" style="color:#b45309">ناقص: وصل ${QN-(a.missing||[]).length} من ${QN} سؤال — الناقص مسجل (لا إجابة) لحد ما يتبعت</div>`:""}
