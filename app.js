@@ -44,7 +44,9 @@ function toast(msg){
   t.textContent=msg;t.style.opacity="1";clearTimeout(window.__tt);window.__tt=setTimeout(()=>t.style.opacity="0",4500);
 }
 window.closeModal=closeModal;
+let curPage="login";
 function setNav(cur){
+  curPage=cur||"login";
   nav.innerHTML="";
   if(!me||cur==="exam")return;
   const items=me.president?[["menu","الرئيسية"],["dash",me.admin?"الإدارة":"لوحة الرئيس"],["board","المتصدرين"],["settings","الإعدادات"]]:[["menu","الرئيسية"],["home","الاختبارات"],["board","المتصدرين"],["profile","ملفي"],["settings","الإعدادات"]];
@@ -67,20 +69,38 @@ function login(){
     else if(h===ADMIN_HASH){me={id:"admin",hash:h,president:true,admin:true}}
     else if(CODE_HASHES.includes(h)){me={id:h.slice(0,16),hash:h,president:false}}
     else{$("#err").textContent="الكود غير صحيح";return}
+    try{if(me.president){await initPresKeys()}else{await initMemberKey(c)}}catch(e){}
     localStorage.setItem(SKEY,JSON.stringify(me));
     if(!me.president&&!db.users[me.id])db.users[me.id]={name:"",attempts:[],medals:[],joined:Date.now()};
     DB.save(db);afterLogin();
   };
 }
+function askKey(){
+  setNav();
+  app.innerHTML=`<div class="card hero"><h2>تفعيل المزامنة المشفرة</h2><p class="muted">اكتب الكود بتاعك مرة واحدة بس، عشان بياناتك تتشفر بمفتاحك وتوصلك على أي تليفون.</p><input id="kc" dir="ltr" placeholder="الكود" autocomplete="off"><div class="err" id="ke"></div><button class="btn" id="kg">تفعيل</button></div>`;
+  $("#kg").onclick=async()=>{
+    const c=$("#kc").value.trim();if(!c)return;
+    const h=await sha(c);
+    if(h!==me.hash){$("#ke").textContent="الكود مش هو الكود اللي مسجل بيه";return}
+    try{await initMemberKey(c)}catch(e){$("#ke").textContent="مش قادر أفعّل المزامنة";return}
+    try{await syncAndEscrow()}catch(e){}
+    afterLogin();
+  };
+}
 function afterLogin(){
-  if(me.president)return go("menu");
+  if(me.president){
+    go("menu");
+    (async()=>{try{await initPresKeys();await ensurePresPub();await syncNow()}catch(e){}})();
+    return;
+  }
   if(!user().name)return askName();
   go("menu");
+  (async()=>{try{await syncAndEscrow();const r=await syncNow();if(r&&(r.att||r.grade||r.medal||r.set))go("menu")}catch(e){}})();
 }
 function askName(){
   setNav();
   app.innerHTML=`<div class="card hero"><h2>اكتب اسمك الثلاثي الحقيقي</h2><p class="muted">اكتب اسمك الثلاثي الحقيقي، هيظهر في المتصدرين وعلى الأوسمة</p><input id="nm" placeholder="الاسم الثلاثي الحقيقي"><div class="err" id="nerr"></div><button class="btn" id="sv">حفظ</button></div>`;
-  $("#sv").onclick=()=>{const v=$("#nm").value.trim();if(v.split(/\s+/).filter(Boolean).length<3){$("#nerr").textContent="اكتب الاسم الثلاثي الحقيقي (3 أسماء على الأقل)";return}user().name=v;DB.save(db);go("menu")};
+  $("#sv").onclick=()=>{const v=$("#nm").value.trim();if(v.split(/\s+/).filter(Boolean).length<3){$("#nerr").textContent="اكتب الاسم الثلاثي الحقيقي (3 أسماء على الأقل)";return}user().name=v;DB.save(db);adoptNameEntry(v);cloudPushMember(user());go("menu");syncAndEscrow().then(r=>{if(r&&(r.att||r.grade||r.medal||r.set))go("menu")}).catch(()=>{})};
 }
 // ---------- menu ----------
 function menu(){
@@ -139,7 +159,8 @@ function finish(){
   const rec={field:a.fid,exam:a.no+1,mcq,graded:null,time:Math.round((Date.now()-a.started)/1000),cheats:a.cheats,ts:Date.now(),qs:a.qs,ans:a.qs.map((q,i)=>a.ans[i]===undefined?null:a.ans[i])};
   user().attempts.push(rec);DB.save(db);
   active=null;localStorage.removeItem(AKEY);setNav("result");result(rec);
-  (async()=>{let ok=0;try{ok=await autoSend(user())}catch(e){}
+  (async()=>{let ok=0;
+    try{ok=await autoSend(user())}catch(e){}
     const el=document.getElementById("snt");
     if(el)el.textContent=ok?"تم إرسال نتيجتك للرئيس":"النتيجة محفوظة على تليفونك، وهتتبعت لوحدها أول ما تفتح الموقع (النت مش متاح دلوقتي)";
   })();
@@ -195,11 +216,14 @@ function settings(){
   <div class="card"><h3>عن الموقع</h3><p class="muted">مبادرة صناع الأثر · منصة الاختبارات الإلكترونية<br>رئيس المبادرة: محمد إبراهيم عبدالخالق<br>الإصدار 1.0</p></div>
   <button class="btn" id="lo">تسجيل الخروج</button>`;
   $("#bg").onchange=e=>{localStorage.setItem("sanaa_prefs",JSON.stringify({big:e.target.checked}));applyPrefs()};
-  const sv=$("#ssn");if(sv)sv.onclick=()=>{const v=$("#sn").value.trim();if(v.split(/\s+/).filter(Boolean).length<3){$("#se").textContent="اكتب الاسم الثلاثي الحقيقي";return}user().name=v;DB.save(db);$("#se").textContent="تم الحفظ"};
+  const sv=$("#ssn");if(sv)sv.onclick=async()=>{const v=$("#sn").value.trim();if(v.split(/\s+/).filter(Boolean).length<3){$("#se").textContent="اكتب الاسم الثلاثي الحقيقي";return}user().name=v;DB.save(db);adoptNameEntry(v);const ok=await cloudPushMember(user());$("#se").textContent=ok?"تم الحفظ":"اتحفظ على التليفون، وهيترفع للسحابة أول ما النت يرجع"};
   $("#lo").onclick=()=>{if(confirm("تسجيل الخروج؟"))logout()};
 }
 // ---------- leaderboard ----------
 function boardRows(fid){
+  if(db.pubres&&db.pubres.length){
+    return db.pubres.filter(r=>fid==="general"||r.f===fid).map(r=>({name:r.n,s:r.s,t:r.t,m:r.m||0})).sort((x,y)=>y.s-x.s||x.t-y.t);
+  }
   const rows=[];Object.values(db.users).forEach(u=>{if(!u.name)return;
     const cands=u.attempts.filter(a=>a.graded&&released()&&(fid==="general"||a.field===fid));
     if(!cands.length)return;
@@ -220,7 +244,8 @@ function dash(){
   const tabs=[["res","النتائج والتصحيح"],["rel","النتائج الواردة"],["imp","استيراد يدوي"],["mem","الأعضاء"],["q","الأسئلة"],["cnt","المحتوى"],["exp","تصدير الدرجات"],["set","الإعدادات والأوسمة"]];
   app.innerHTML=`<div class="card"><h2>${me.admin?"لوحة إدارة الموقع":"لوحة رئيس المبادرة"}</h2><div>${tabs.map(([k,t])=>`<button class="btn sm ${k===dtab?"":"sec"}" data-t="${k}">${t}</button>`).join(" ")}</div></div><div id="dbody"></div>`;
   app.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{dtab=b.dataset.t;dash()});
-  setTimeout(async()=>{let n=0;for(const uu of Object.values(db.users)){for(const md of (uu.medals||[])){if(md.sent)continue;try{await pushMedal(md,uu.name);n++}catch(e){}}}for(const rv of (db.revoked||[])){if(rv.sent)continue;try{await pushRevoke(rv);n++}catch(e){}}if(n)DB.save(db)},1200);
+  setTimeout(async()=>{let n=0;for(const uu of Object.values(db.users)){for(const md of (uu.medals||[])){if(md.sent)continue;try{await pushMedal(uu.name,md);n++}catch(e){}}}for(const rv of (db.revoked||[])){if(rv.sent)continue;try{await pushRevoke(rv);n++}catch(e){}}if(n)DB.save(db)},1200);
+  setTimeout(async()=>{if(!cloudOn())return;try{const n=await cloudPull();if(n)({res:dRes,rel:dRelay,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,exp:dExport,set:dSet})[dtab]($("#dbody"))}catch(e){}},700);
   ({res:dRes,rel:dRelay,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,exp:dExport,set:dSet})[dtab]($("#dbody"));
 }
 function usersList(){return Object.entries(db.users).filter(([k,u])=>u.name)}
@@ -234,12 +259,12 @@ function dRes(el){
   el.querySelectorAll("[data-sv]").forEach(b=>b.onclick=()=>{const [k,ix]=b.dataset.sv.split("|");const at=db.users[k].attempts[+ix];
     at.graded=[...el.querySelectorAll(`[data-g="${k}|${ix}"]`)].map(x=>+x.value);
     const ov=[];el.querySelectorAll(`[data-m^="${k}|${ix}|"]`).forEach(x=>{ov[+x.dataset.m.split("|")[2]]=x.value==="1"});at.mcqOv=ov.map(v=>!!v);
-    DB.save(db);dash()});
+    DB.save(db);cloudGrade(memberKeyOf(k),at);pushGrade(db.users[k],at);dash()});
 }
 function dMem(el){
   const us=usersList();
   el.innerHTML=`<div class="card"><h3>الأعضاء (${us.length}/28)</h3>${us.length?us.map(([k,u])=>`<div class="card"><b>${esc(u.name)}</b><div class="muted">أوسمة: ${u.medals.length}</div>${u.attempts.length?u.attempts.map((a,ix)=>`<div class="row"><span>${F(a.field).name}</span><button class="btn sm red" data-rs="${k}|${ix}">إعادة الامتحان</button></div>`).join(""):'<span class="muted">لم يبدأ</span>'}</div>`).join(""):'<p class="muted">لا يوجد أعضاء بعد</p>'}</div>`;
-  el.querySelectorAll("[data-rs]").forEach(b=>b.onclick=()=>{if(!confirm("حذف المحاولة وإعادة إعطاء الامتحان للعضو؟"))return;const [k,ix]=b.dataset.rs.split("|");db.users[k].attempts.splice(+ix,1);DB.save(db);dash()});
+  el.querySelectorAll("[data-rs]").forEach(b=>b.onclick=()=>{if(!confirm("حذف المحاولة وإعادة إعطاء الامتحان للعضو؟"))return;const [k,ix]=b.dataset.rs.split("|");const at=db.users[k].attempts[+ix];cloudResetAttempt(memberKeyOf(k),at.field,at.ts);db.users[k].attempts.splice(+ix,1);DB.save(db);dash()});
 }
 let qf="general";
 function dQ(el){
@@ -273,28 +298,45 @@ function dCnt(el){
 function dSet(el){
   const us=usersList();
   el.innerHTML=`<div class="card"><h3>إعلان النتائج</h3><input id="an" value="${esc(db.settings.announce)}" style="text-align:right"><div class="muted">النص: "النتائج هتنزل ..."</div>
-  <label class="row" style="margin-top:8px"><span>نشر النتائج للأعضاء</span><input type="checkbox" id="pb" style="width:28px;height:28px" ${db.settings.published?"checked":""}></label><button class="btn" id="svs">حفظ</button></div>
+  <label class="row" style="margin-top:8px"><span>نشر النتائج للأعضاء</span><input type="checkbox" id="pb" style="width:28px;height:28px" ${db.settings.published?"checked":""}></label><button class="btn" id="svs">حفظ</button>
+  <button class="btn" id="puball">نشر النتائج للجميع الآن</button><div class="muted" id="pubm"></div></div>
+  <div class="card"><h3>رفع البيانات للسحابة</h3><p class="muted">لو فيه نتايج أو أوسمة متسجلة على التليفون ده من قبل، الزر ده يرفعها للسحابة مرة واحدة.</p><button class="btn sec" id="upc">رفع البيانات الحالية</button><div class="muted" id="upcm"></div></div>
   <div class="card"><h3>الأفضل في كل مجال</h3><table><tr><th>المجال</th><th>الأول</th><th>الدرجة</th></tr>${FIELDS.map(f=>{const r=boardRows(f.id)[0];return `<tr><td>${f.name}</td><td>${r?esc(r.name):"-"}</td><td>${r?sfmt(r.s)+"/"+TOTAL:"-"}</td></tr>`}).join("")}</table><p class="muted">تظهر بعد التصحيح</p></div>
   <div class="card"><h3>منح وسام</h3>${us.length?`<select id="mu">${us.map(([k,u])=>`<option value="${k}">${esc(u.name)}</option>`).join("")}</select><select id="mt">${MEDALS.map(m=>`<option value="${m.id}">${m.name}</option>`).join("")}</select><select id="mf">${FIELDS.map(f=>`<option value="${f.id}">${f.name}</option>`).join("")}</select><button class="btn" id="aw">منح الوسام</button><div class="muted" id="awm"></div>`:'<p class="muted">لا يوجد أعضاء بعد</p>'}</div>
   <div class="card"><h3>سحب وسام</h3>${(()=>{const rr=[];Object.entries(db.users).forEach(([k,u])=>(u.medals||[]).forEach((m,i)=>rr.push({k,u,m,i})));return rr.length?rr.map(r=>`<div class="row"><span>${esc(r.u.name)} · ${esc(medalName(r.m.type))} · ${r.m.field?esc(F(r.m.field).name):"عام"}</span><button class="btn sm red" data-rv="${r.k}|${r.i}">سحب</button></div>`).join(""):'<p class="muted">مفيش أوسمة ممنوحة</p>'})()}<div class="muted" id="rvm"></div></div>`;
-  $("#svs").onclick=()=>{db.settings.announce=$("#an").value.trim()||SETTINGS_DEFAULT.announce;db.settings.published=$("#pb").checked;DB.save(db);dash()};
+  $("#svs").onclick=()=>{db.settings.announce=$("#an").value.trim()||SETTINGS_DEFAULT.announce;db.settings.published=$("#pb").checked;DB.save(db);publishResults();dash()};
+  const pba=$("#puball");if(pba)pba.onclick=async()=>{db.settings.announce=$("#an").value.trim()||SETTINGS_DEFAULT.announce;db.settings.published=true;DB.save(db);
+    const n=await publishResults();const m=$("#pubm");if(m)m.textContent=n?("تم النشر — النتايج اتبعتت مشفرة لـ "+n+" عضو"):"مفيش أعضاء مفعّلين لسه — كل عضو يفتح الموقع مرة الأول، وبعدها اضغط نشر تاني";dash()};
+  const upc=$("#upc");if(upc)upc.onclick=async()=>{const m=$("#upcm");if(m)m.textContent="جاري الرفع...";const n=await cloudPushMine();if(m)m.textContent=n?("تم رفع "+n+" عنصر للسحابة"):"مفيش حاجة جديدة تترفع"};
   if(us.length)$("#aw").onclick=async()=>{const k=$("#mu").value;const uu=db.users[k];
     const md={type:$("#mt").value,field:$("#mf").value,ts:Date.now(),sent:false};
     uu.medals.push(md);DB.save(db);
     const box=$("#awm");if(box)box.textContent="جاري إرسال الوسام لصاحب الحساب...";
     let m1="تم منح الوسام واتبعت لصاحب الحساب — هيظهر عنده أول ما يفتح الموقع";
-    try{await pushMedal(md,uu.name);DB.save(db)}catch(e){m1="الوسام اتسجل هنا، والإرسال هيتم لوحده لما تفتح اللوحة تاني"}
+    try{await pushMedal(uu.name,md);DB.save(db)}catch(e){m1="الوسام اتسجل هنا، وهيتسلم للعضو أول ما يفتح الموقع"}
+    const mk=memberKeyOf(k);if(mk){const cok=await cloudPushMedal(mk,uu,md);if(cok)m1="تم منح الوسام — هيظهر عنده أول ما يفتح الموقع"}
     dSet(el);const b1=$("#awm");if(b1)b1.textContent=m1};
   el.querySelectorAll("[data-rv]").forEach(btn=>btn.onclick=async()=>{
     const [kk,ii]=btn.dataset.rv.split("|");const uu=db.users[kk];const md=uu&&uu.medals?uu.medals[+ii]:null;if(!md)return;
     const rv={name:uu.name,type:md.type,field:md.field||"",ts:md.ts,sent:false};
     uu.medals.splice(+ii,1);db.revoked=db.revoked||[];db.revoked.push(rv);DB.save(db);
     const box=$("#rvm");if(box)box.textContent="جاري سحب الوسام...";
+    cloudRevokeMedal(memberKeyOf(kk),md.type,md.ts);
     try{await pushRevoke(rv);DB.save(db);dSet(el);const b2=$("#rvm");if(b2)b2.textContent="تم سحب الوسام — هيتشال من تليفون العضو أول ما يفتح الموقع"}
     catch(e){dSet(el);const b2=$("#rvm");if(b2)b2.textContent="اتسحب هنا، والإرسال هيتم لوحده لما تفتح اللوحة تاني"}});
 }
 // ---------- send / import results (no backend: manual transfer) ----------
 function nameKey(n){let h=5381;for(const c of n)h=((h*33)^c.codePointAt(0))>>>0;return "imp_"+h.toString(16)}
+function adoptNameEntry(name){
+  if(!me||me.president)return 0;
+  const nk=nameKey(name);if(nk===me.id)return 0;
+  const src=db.users[nk];if(!src)return 0;
+  const dst=db.users[me.id]||(db.users[me.id]={name:"",attempts:[],medals:[],joined:Date.now()});
+  dst.attempts=dst.attempts||[];dst.medals=dst.medals||[];
+  (src.attempts||[]).forEach(a=>{if(!dst.attempts.some(x=>x.field===a.field))dst.attempts.push(a)});
+  (src.medals||[]).forEach(m=>{if(!dst.medals.some(x=>x.ts===m.ts&&x.type===m.type))dst.medals.push(m)});
+  dst.name=name;delete db.users[nk];DB.save(db);return 1;
+}
 function packResults(u){
   const payload={v:1,name:u.name,at:u.attempts.map(a=>({f:a.field,n:a.exam,t:a.time,c:a.cheats||0,ts:a.ts,
     a:a.qs.map((q,i)=>({id:q.id,v:(a.ans[i]===undefined||a.ans[i]===null)?null:(q.essay?a.ans[i]:q.o[a.ans[i]])}))}))};
@@ -358,47 +400,281 @@ function chunkPayload(p){
   for(let i=0;i<p.a.length;i+=per)out.push(i/per);
   return out.map((pi)=>({...p,a:p.a.slice(pi*per,pi*per+per),pi,pn:out.length}));
 }
+// ---------- private sync v2 (encrypted per member) ----------
+const SALT_V2=new TextEncoder().encode("sanaa-v2-salt-2026");
+const KEYSTORE="sanaa_key_v2", PRESSTORE="sanaa_pres_key_v2";
+let MKEY=null,MRAW=null,PRES=null;
+async function codeRawKey(code){
+  const base=await crypto.subtle.importKey("raw",new TextEncoder().encode("sanaa2:"+String(code).toUpperCase()),"PBKDF2",false,["deriveBits"]);
+  return await crypto.subtle.deriveBits({name:"PBKDF2",salt:SALT_V2,iterations:150000,hash:"SHA-256"},base,256);
+}
+async function aesKey(raw){return await crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["encrypt","decrypt"])}
+async function aesEnc(key,obj){const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(obj)));return {iv:b64e(iv),ct:b64e(ct)}}
+async function aesDec(key,env){try{const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64d(env.iv)},key,b64d(env.ct));return JSON.parse(new TextDecoder().decode(pt))}catch(e){return null}}
+async function initMemberKey(code){
+  if(code){MRAW=await codeRawKey(code);localStorage.setItem(KEYSTORE,b64e(MRAW))}
+  else{const s=localStorage.getItem(KEYSTORE);if(!s)return null;MRAW=b64d(s)}
+  MKEY=await aesKey(MRAW);return MKEY;
+}
+async function initPresKeys(){
+  let j=null;try{j=JSON.parse(localStorage.getItem(PRESSTORE)||"null")}catch(e){}
+  if(!j||!j.pub||!j.priv){
+    const kp=await crypto.subtle.generateKey({name:"RSA-OAEP",modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},true,["encrypt","decrypt"]);
+    j={pub:await crypto.subtle.exportKey("jwk",kp.publicKey),priv:await crypto.subtle.exportKey("jwk",kp.privateKey)};
+    localStorage.setItem(PRESSTORE,JSON.stringify(j));
+  }
+  PRES={pub:j.pub,priv:await crypto.subtle.importKey("jwk",j.priv,{name:"RSA-OAEP",hash:"SHA-256"},false,["decrypt"])};
+  const own=PRES.pub.n.slice(0,8);
+  if(!db.presPub||db.presPub.n!==PRES.pub.n||db.presPubKid!==own){db.presPub=PRES.pub;db.presPubKid=own;DB.save(db)}
+  return PRES;
+}
+async function rsaWrap(jwk,buf){const k=await crypto.subtle.importKey("jwk",jwk,{name:"RSA-OAEP",hash:"SHA-256"},false,["encrypt"]);return b64e(await crypto.subtle.encrypt({name:"RSA-OAEP"},k,buf))}
+async function rsaUnwrap(b64){if(!PRES)return null;try{return await crypto.subtle.decrypt({name:"RSA-OAEP"},PRES.priv,b64d(b64))}catch(e){return null}}
+async function postRecord(obj){
+  const s=await relayEncrypt(obj);
+  if(s.length<=2600){await relayPost(s);return}
+  const c=Math.random().toString(36).slice(2,10);
+  const parts=[];for(let i=0;i<s.length;i+=2400)parts.push(s.slice(i,i+2400));
+  for(let i=0;i<parts.length;i++)await relayPost(await relayEncrypt({v:2,k:"chunk",c,pi:i,pn:parts.length,d:parts[i]}));
+}
+function idOfName(name){db.keys=db.keys||{};const n=normName(name);for(const id in db.keys){if(normName(db.keys[id].name)===n)return id}return null}
+async function keyOfId(id){db.keys=db.keys||{};const e=db.keys[id];return e?await aesKey(b64d(e.raw)):null}
+const LOG_URL=window.__SANAA_LOG_URL||"https://raw.githubusercontent.com/801012801012/sanaa-alathar/data/log.jsonl";
+let lastArch=0;
+async function logPull(){
+  const r=await fetch(LOG_URL+"?x="+Math.floor(Date.now()/120000),{cache:"no-store"});
+  if(!r.ok)throw new Error("log "+r.status);
+  const txt=await r.text();const out=[];
+  txt.split("\n").forEach(l=>{l=l.trim();if(!l)return;try{const m=JSON.parse(l);if(m&&m.id&&m.message)out.push(m)}catch(e){}});
+  return out;
+}
+async function pullAll(){
+  let msgs=[];try{msgs=await relayPull()}catch(e){}
+  let logMsgs=[];try{logMsgs=await logPull()}catch(e){}
+  return {msgs:msgs.concat(logMsgs),logN:logMsgs.length};
+}
+async function syncNow(){  const {msgs,logN}=await pullAll();
+  const seen=db.relaySeen||(db.relaySeen={});
+  const recs=[];
+  db.chunks=db.chunks||{};
+  for(const m of msgs){
+    const mid=m.id||("log-"+m.time);
+    if(seen[mid])continue;
+    seen[mid]=1;
+    let p=null;try{p=await relayDecrypt(m.message)}catch(e){}
+    if(!p)continue;
+    if(p.k==="chunk"){
+      const c=db.chunks[p.c]||(db.chunks[p.c]={pn:p.pn,parts:{}});
+      c.parts[p.pi]=p.d;continue;
+    }
+    recs.push(p);
+  }
+  for(const c in db.chunks){
+    const x=db.chunks[c];let s="",full=true;
+    for(let i=0;i<x.pn;i++){if(x.parts[i]===undefined){full=false;break}s+=x.parts[i]}
+    if(!full)continue;
+    delete db.chunks[c];
+    try{const p=await relayDecrypt(s);if(p)recs.push(p)}catch(e){}
+  }
+  const res=await applyRecords(recs);
+  res.logN=logN;res.total=msgs.length;
+  return res;
+}
+async function syncRetry(n){
+  let last=null;
+  for(let i=0;i<(n||3);i++){
+    try{const r=await syncNow();if(r&&r.total>0)return r;last=r}catch(e){last=e}
+    await new Promise(s=>setTimeout(s,1200*(i+1)));
+  }
+  return last;
+}
+async function syncAndEscrow(){
+  try{await syncRetry(3);return await syncNow()}catch(e){return null}
+}
+async function archiveSync(){
+  window.__archCalls=(window.__archCalls||0)+1;
+  if(Date.now()-lastArch<120000)return null;
+  lastArch=Date.now();
+  try{return await syncNow()}catch(e){return null}
+}
+function applyOwnAttempt(pay){
+  const u=user();if(!u)return;
+  u.attempts=u.attempts||[];
+  const ex=u.attempts.find(a=>a.field===pay.field);
+  const rec={field:pay.field,exam:pay.exam,mcq:pay.mcq||0,mcqOv:pay.mcqOv||null,graded:pay.graded||null,time:pay.time||0,cheats:pay.cheats||0,ts:pay.ts,qs:pay.qs||null,ans:pay.ans||null,partial:!!pay.partial,missing:pay.missing||null,parts:pay.parts||null,sent:true,cloud:true};
+  if(ex){const g=ex.graded||rec.graded;Object.assign(ex,rec);if(g)ex.graded=g}
+  else u.attempts.push(rec);
+}
+function applyGrade(pay){
+  const u=user();if(!u||!pay||!pay.field)return;
+  const at=(u.attempts||[]).find(a=>a.field===pay.field);if(!at)return;
+  at.graded=pay.graded||null;if(pay.mcqOv)at.mcqOv=pay.mcqOv;if(typeof pay.mcq==="number")at.mcq=pay.mcq;
+  toast("رئيس المبادرة صحح نتيجتك في "+F(pay.field).name);
+}
+function applyMedal(pay){
+  const u=user();if(!u||!pay)return;
+  u.medals=u.medals||[];
+  const rid="md-"+pay.ts+"-"+pay.type;
+  if(pay.act==="del"){
+    const i=u.medals.findIndex(x=>x.relayId===rid||(x.type===pay.type&&x.ts===pay.ts));
+    if(i>=0){const nm=medalName(u.medals[i].type);u.medals.splice(i,1);toast("رئيس المبادرة سحب منك "+nm)}
+    return;
+  }
+  if(!u.medals.some(x=>x.relayId===rid)){u.medals.push({type:pay.type,field:pay.field||"",ts:pay.ts,relayId:rid});toast("وصلتك وسام جديد من رئيس المبادرة")}
+}
+function applyPubRes(pay){
+  if(!pay)return;
+  if(typeof pay.published==="boolean")db.settings.published=pay.published;
+  if(typeof pay.announce==="string"&&pay.announce)db.settings.announce=pay.announce;
+  if(Array.isArray(pay.rows))db.pubres=pay.rows;
+}
+function importV2Attempt(id,name,pay){
+  if(!pay||!pay.field)return 0;
+  const k=keyForName(name||("عضو "+String(id).slice(0,4)));
+  db.keymap=db.keymap||{};db.keymap[id]=k;
+  const U=db.users[k]||(db.users[k]={name:name||"",attempts:[],medals:[],joined:Date.now()});
+  if(name)U.name=name;
+  U.attempts=U.attempts||[];
+  const ex=U.attempts.find(a=>a.field===pay.field&&a.ts===pay.ts);
+  const rec={field:pay.field,exam:pay.exam,mcq:pay.mcq||0,mcqOv:pay.mcqOv||null,graded:pay.graded||null,time:pay.time||0,cheats:pay.cheats||0,ts:pay.ts,qs:pay.qs||null,ans:pay.ans||null,partial:!!pay.partial,missing:pay.missing||null,parts:pay.parts||null,imported:true,relayId:"v2-"+pay.ts};
+  if(ex)Object.assign(ex,rec);else U.attempts.push(rec);
+  return 1;
+}
+async function applyRecords(recs){
+  const res={att:0,medal:0,grade:0,set:0,inbox:0,skip:0};
+  for(const p of recs){
+    try{
+      if(!p||p.v!==2){res.skip++;continue}
+      if(p.k==="prespub"){if(!(me&&me.president)&&p.jwk&&p.jwk.n){db.presPub=p.jwk;db.presPubKid=p.jwk.n.slice(0,8)}continue}
+      if(p.k==="inbox"){
+        if(!me||!me.president)continue;
+        if(!PRES)continue;
+        if(db.keys&&db.keys[p.id])continue;
+        const raw=await rsaUnwrap(p.env);if(!raw)continue;
+        const k=await aesKey(raw);const nm=await aesDec(k,{iv:p.iv,ct:p.ct});
+        if(!nm||!nm.name)continue;
+        db.keys=db.keys||{};db.keys[p.id]={raw:b64e(raw),name:nm.name};res.inbox++;
+        continue;
+      }
+      if(p.k==="mine"){
+        if(me&&!me.president){
+          if(p.id!==me.id||!MKEY)continue;
+          const pay=await aesDec(MKEY,{iv:p.iv,ct:p.ct});if(!pay)continue;
+          applyOwnAttempt(pay);res.att++;continue;
+        }
+        if(!PRES)continue;
+        const k=await keyOfId(p.id);if(!k)continue;
+        const pay=await aesDec(k,{iv:p.iv,ct:p.ct});if(!pay)continue;
+        if(pay.name&&db.keys[p.id]&&!db.keys[p.id].name)db.keys[p.id].name=pay.name;
+        res.att+=importV2Attempt(p.id,pay.name||(db.keys[p.id]||{}).name,pay);continue;
+      }
+      if(p.k==="grade"){
+        if(!me||me.president||p.id!==me.id||!MKEY)continue;
+        const pay=await aesDec(MKEY,{iv:p.iv,ct:p.ct});if(!pay)continue;
+        applyGrade(pay);res.grade++;continue;
+      }
+      if(p.k==="medal"){
+        if(!me||me.president||p.id!==me.id||!MKEY)continue;
+        const pay=await aesDec(MKEY,{iv:p.iv,ct:p.ct});if(!pay)continue;
+        applyMedal(pay);res.medal++;continue;
+      }
+      if(p.k==="pubres"){
+        if(!me||me.president||p.id!==me.id||!MKEY)continue;
+        const kw=await aesDec(MKEY,{iv:p.kiv,ct:p.kct});if(!kw||!kw.k)continue;
+        const kb=await aesKey(b64d(kw.k));
+        const pay=await aesDec(kb,{iv:p.iv,ct:p.ct});if(!pay)continue;
+        applyPubRes(pay);res.set++;continue;
+      }
+      res.skip++;
+    }catch(e){res.skip++}
+  }
+  if(me&&!me.president){Object.entries(db.users).forEach(([k,u])=>{if(k===me.id)return;(u.attempts||[]).forEach(a=>{delete a.qs;delete a.ans})})}
+  DB.save(db);
+  return res;
+}
+async function postInbox(){
+  return false;
+}
+async function postInboxLegacy(){
+  if(!MKEY||!db.presPub||!db.presPub.n)return false;
+  const u=user();if(!u||!u.name)return false;
+  const kid=db.presPub.n.slice(0,8);
+  if(db.inboxKid===kid&&Date.now()-(db.inboxAt||0)<6*3600*1000)return true;
+  const env=await rsaWrap(db.presPub,MRAW);
+  const nm=await aesEnc(MKEY,{name:u.name});
+  await postRecord({v:2,k:"inbox",id:me.id,env,iv:nm.iv,ct:nm.ct});
+  db.inboxKid=kid;db.inboxAt=Date.now();DB.save(db);
+  return true;
+}
+async function ensurePresPub(){
+  if(!PRES)return false;
+  const kid=PRES.pub.n.slice(0,8);
+  if(db.presPubPosted===kid)return true;
+  await postRecord({v:2,k:"prespub",jwk:PRES.pub});
+  db.presPubPosted=kid;db.presPubKid=kid;db.presPub=PRES.pub;DB.save(db);
+  return true;
+}
+async function postAttempt(a,u){
+  if(!MKEY)throw new Error("nokey");
+  const pay={v:2,t:"att",name:u.name,field:a.field,exam:a.exam,mcq:mcqOf(a)||0,mcqOv:a.mcqOv||null,graded:a.graded||null,time:a.time||0,cheats:a.cheats||0,ts:a.ts,qs:a.qs||null,ans:a.ans||null,partial:!!a.partial,missing:a.missing||null,parts:a.parts||null};
+  const env=await aesEnc(MKEY,pay);
+  await postRecord({v:2,k:"mine",id:me.id,iv:env.iv,ct:env.ct});
+  a.sent=true;a.cloud=true;a.sentAt=Date.now();
+}
 async function autoSend(u){
   if(!u||!u.name||!u.attempts)return 0;
+  if(!MKEY){try{await initMemberKey()}catch(e){}}
+  if(!MKEY)return 0;
   const pend=u.attempts.filter(a=>!a.sent&&a.qs&&a.qs.length);
-  if(!pend.length)return 0;
   let ok=0;
-  for(const a of pend){
-    try{const ch=chunkPayload(attemptPayload(u.name,a));for(const c of ch)await relayPost(await relayEncrypt(c));
-      a.sent=true;a.sentAt=Date.now();delete a.qs;delete a.ans;delete a.graded;delete a.mcqOv;ok++;
-    }catch(e){}
-  }
+  for(const a of pend){try{await postAttempt(a,u);ok++}catch(e){}}
   if(ok){DB.save(db);toast("تم إرسال نتيجتك للرئيس تلقائياً")}
   return ok;
 }
-function medalPayload(name,type,field,ts){return {v:1,k:"medal",n:name,m:type,fd:field||"",ts:ts}}
-async function pushMedal(md,name){await relayPost(await relayEncrypt(medalPayload(name,md.type,md.field,md.ts)));md.sent=true}
 function medalName(id){const m=(window.MEDALS||[]).find(x=>x.id===id);return m?m.name:id}
-async function pushRevoke(rv){await relayPost(await relayEncrypt({v:1,k:"medal",act:"del",n:rv.name,m:rv.type,fd:rv.field||"",ts:rv.ts}));rv.sent=true}
+async function pushMedal(name,md){
+  const id=idOfName(name);if(!id)throw new Error("nokey");
+  const k=await keyOfId(id);if(!k)throw new Error("nokey");
+  const env=await aesEnc(k,{type:md.type,field:md.field||"",ts:md.ts,act:"add"});
+  await postRecord({v:2,k:"medal",id,iv:env.iv,ct:env.ct});
+  md.sent=true;
+}
+async function pushRevoke(rv){
+  const id=idOfName(rv.name);if(!id)throw new Error("nokey");
+  const k=await keyOfId(id);if(!k)throw new Error("nokey");
+  const env=await aesEnc(k,{type:rv.type,field:rv.field||"",ts:rv.ts,act:"del"});
+  await postRecord({v:2,k:"medal",id,iv:env.iv,ct:env.ct});
+  rv.sent=true;
+}
+async function pushGrade(u,a){
+  const id=idOfName(u&&u.name);if(!id)return false;
+  const k=await keyOfId(id);if(!k)return false;
+  const env=await aesEnc(k,{field:a.field,graded:a.graded||null,mcqOv:a.mcqOv||null,mcq:mcqOf(a)||0});
+  await postRecord({v:2,k:"grade",id,iv:env.iv,ct:env.ct});
+  return true;
+}
+async function publishResults(){
+  const rows=[];
+  Object.values(db.users).forEach(u=>{if(!u.name)return;(u.attempts||[]).forEach(a=>{if(a.graded)rows.push({n:u.name,f:a.field,s:totalOf(a),t:a.time||0,m:(u.medals||[]).length})})});
+  const K=crypto.getRandomValues(new Uint8Array(32));
+  const kb=await aesKey(K);
+  const env=await aesEnc(kb,{published:!!db.settings.published,announce:db.settings.announce||"",rows});
+  let n=0;
+  for(const id in (db.keys||{})){
+    try{
+      const k=await keyOfId(id);if(!k)continue;
+      const kw=await aesEnc(k,{k:b64e(K)});
+      await postRecord({v:2,k:"pubres",id,kiv:kw.iv,kct:kw.ct,iv:env.iv,ct:env.ct});
+      n++;
+    }catch(e){}
+  }
+  return n;
+}
+async function pushSettings(){return await publishResults()}
 async function autoSync(u){
   if(!u||!u.name)return 0;
-  const norm=x=>(x||"").trim().replace(/\s+/g," ");
-  let msgs=[];try{msgs=await relayPull()}catch(e){return 0}
-  let got=0;
-  for(const m of msgs){
-    if((m.message||"").length<100)continue;
-    let p=null;try{p=await relayDecrypt(m.message)}catch(e){continue}
-    if(!p||p.k!=="medal"||!p.n)continue;
-    if(norm(p.n)!==norm(u.name))continue;
-    u.medals=u.medals||[];
-    if(p.act==="del"){
-      const rid="md-"+p.ts+"-"+p.m;
-      const i=u.medals.findIndex(x=>x.relayId===rid||(x.type===p.m&&x.ts===p.ts)||(x.type===p.m&&!x.relayId&&(x.field||"")===(p.fd||"")));
-      if(i>=0){const nm=medalName(u.medals[i].type);u.medals.splice(i,1);DB.save(db);toast("رئيس المبادرة سحب منك "+nm)}
-      continue;
-    }
-    const rid="md-"+p.ts+"-"+p.m;
-    if(u.medals.some(x=>x.relayId===rid))continue;
-    u.medals.push({type:p.m,field:p.fd||"",ts:p.ts,relayId:rid});
-    got++;
-  }
-  if(got){DB.save(db);toast(got===1?"وصلتك وسام جديد من رئيس المبادرة":"وصلتك "+got+" أوسمة جديدة من رئيس المبادرة")}
-  return got;
+  const r=await syncNow();
+  return (r.medal||0)+(r.grade||0);
 }
 async function sendResults(u){
   if(!u.attempts.length)return modal(`<h3>مفيش نتائج</h3><p>لسه ما سلمتش أي امتحان.</p><button class="btn" onclick="closeModal()">تمام</button>`);
@@ -407,12 +683,7 @@ async function sendResults(u){
   modal(`<h3>جاري إرسال النتيجة...</h3><p class="muted">استنى ثانية، متقفلش الصفحة.</p>`);
   let ok=0,fail=0;
   for(const a of pend){
-    try{
-      const full=attemptPayload(u.name,a);
-      const chunks=chunkPayload(full);
-      for(const c of chunks)await relayPost(await relayEncrypt(c));
-      a.sent=true;a.sentAt=Date.now();delete a.qs;delete a.ans;delete a.graded;delete a.mcqOv;ok++;
-    }catch(e){fail++}
+    try{await postAttempt(a,u);ok++}catch(e){fail++}
   }
   DB.save(db);
   modal(`<h3>${ok?"تم إرسال نتيجتك":"الإرسال ما نجحش"}</h3>
@@ -431,7 +702,8 @@ function sendResultsManual(u){
 }
 function importPayload(p,seenId,arr,partsArr){
   if(!p||!p.n||!p.a)return 0;
-  const key=nameKey(p.n);
+  const mine=(me&&!me.president&&user()&&user().name&&normName(user().name)===normName(p.n))?me.id:null;
+  const key=mine||keyForName(p.n);
   if(!db.users[key])db.users[key]={name:p.n,attempts:[],medals:[],joined:Date.now()};
   const U=db.users[key];U.name=p.n;
   const stamp=p.ts||Date.now();
@@ -480,39 +752,42 @@ async function dRelay(el){
   const seen=db.relaySeen||(db.relaySeen={});
   el.innerHTML=`<div class="card"><h3>النتائج الواردة</h3><p class="muted">اضغط تحديث عشان تسحب النتايج اللي الأعضاء بعتوها من تليفوناتهم. القناة بتحفظ الرسايل 12 ساعة بس، فافتح الصفحة دي في نفس اليوم.</p>
   <button class="btn" id="rpull">تحديث</button><div class="muted" id="rmsg" style="margin-top:8px"></div></div>
+  <div class="card"><h3>مفاتيح الأعضاء</h3><p class="muted">الصق أكواد الأعضاء (كود في كل سطر) مرة واحدة على التليفون ده. بعد كده تقدر تقرا نتايجهم وتصحح وتوزع الأوسمة. الأكواد بتتخزن على تليفونك انت بس ومش بتتبعت لحد.</p>
+  <textarea id="mkc" rows="5" dir="ltr" style="font-size:12px"></textarea><div class="err" id="mke"></div><button class="btn sm" id="mkb">تجهيز المفاتيح</button><div class="muted" id="mkm" style="margin-top:6px"></div></div>
   <div class="card"><h3>آخر ما وصل</h3><div id="rlist" class="muted">لسه ما سحبتش حاجة</div></div>`;
   const pull=async()=>{
     const msg=$("#rmsg");msg.textContent="جاري السحب...";
-    let msgs=[];try{msgs=await relayPull()}catch(e){msg.textContent="مش قادر أوصل للقناة، اتأكد من الإنترنت";return}
-    let added=0,dup=0,bad=0,waiting=0,medalN=0;const part=[];
-    const pend={},ids={};
-    for(const m of msgs){
-      if(seen[m.id]){dup++;continue}
-      const p=(m.message||"").length<100?null:await relayDecrypt(m.message);
-      if(!p){bad++;seen[m.id]=1;continue}
-      if(p.k==="medal"){medalN++;seen[m.id]=1;continue}
-      const k=p.n+"|"+p.f+"|"+p.ts;
-      pend[k]=pend[k]||{base:p,parts:{}};
-      pend[k].parts[p.pi||0]=p.a;
-      (ids[k]=ids[k]||[]).push(m.id);
-    }
-    Object.entries(pend).forEach(([k,x])=>{
-      const idx=Object.keys(x.parts).map(Number).sort((a,b)=>a-b);
-      const need=x.base.pn||1;
-      const arr=[];
-      idx.forEach(pi=>{(x.parts[pi]||[]).forEach((it,j)=>{arr[pi*4+j]={abs:pi*4+j,x:it}})});
-      added+=importPayload(x.base,(ids[k]||[])[0]||null,arr,idx);
-      if(idx.length>=need){(ids[k]||[]).forEach(id=>seen[id]=1)}
-      else{waiting++;part.push(`${x.base.n} · ${F(x.base.f).name} (${idx.length}/${need})`)}
-    });
-    DB.save(db);
+    let r=null;try{r=await syncNow()}catch(e){}
+    if(!r){msg.textContent="مش قادر أوصل للقناة، اتأكد من الإنترنت";return}
     const got=[];
-    Object.values(db.users).forEach(u=>(u.attempts||[]).forEach(a=>{if(a.relayId)got.push([a.ts||0,u.name,F(a.field).name])}));
+    Object.values(db.users).forEach(u=>(u.attempts||[]).forEach(a=>{if(a.imported||a.cloud)got.push([a.ts||0,u.name,F(a.field).name])}));
     got.sort((x,y)=>y[0]-x[0]);
-    msg.textContent=`وصل ${msgs.length} رسالة · جديد ${added} · مكرر ${dup}${bad?` · مش مقروء ${bad}`:""}${waiting?` · ${waiting} لسه بتكمل`:""}${medalN?` · ${medalN} وسام`:""}`;
-    $("#rlist").textContent=(got.length?got.slice(0,8).map(g=>`${g[1]} · ${g[2]}`).join(" · "):"مفيش نتائج واردة")+(part.length?`\nناقص (محتاج يفتح الموقع تاني): ${part.join(" · ")}`:"");
+    msg.textContent=`وصل ${r.total||0} رسالة (الأرشيف ${r.logN||0}) · جديد ${r.att} · مفتوح ${r.inbox}${r.medal?` · ${r.medal} وسام`:""}${r.grade?` · ${r.grade} تصحيح`:""}`;
+    $("#rlist").textContent=(got.length?got.slice(0,8).map(g=>`${g[1]} · ${g[2]}`).join(" · "):"مفيش نتائج واردة");
   };
   $("#rpull").onclick=pull;
+  const mkb=$("#mkb");
+  if(mkb)mkb.onclick=async()=>{
+    const st=$("#mkm"),er=$("#mke");er.textContent="";
+    const codes=[...new Set((($("#mkc").value||"").split(/[\s,،;]+/).map(s=>s.trim()).filter(Boolean)))];
+    if(!codes.length){er.textContent="مفيش أكواد";return}
+    st.textContent="جاري تجهيز المفاتيح... ده بياخد شوية ثواني";
+    let n=0,bad=0,i=0;
+    for(const c of codes){
+      i++;
+      if(i%5===0)st.textContent=`جاري التجهيز... ${i} من ${codes.length}`;
+      try{
+        const id=(await sha(c)).slice(0,16);
+        const rk=await codeRawKey(c);
+        db.keys=db.keys||{};
+        if(!db.keys[id]||db.keys[id].raw!==b64e(rk)){db.keys[id]={raw:b64e(rk),name:(db.keys[id]||{}).name||""};n++}
+      }catch(e){bad++}
+    }
+    DB.save(db);
+    st.textContent=`اتجهز ${n} مفتاح من ${codes.length} كود${bad?" · فشل "+bad:""} — بسحب النتايج دلوقتي...`;
+    db.relaySeen={};db.chunks={};DB.save(db);
+    try{const r=await syncNow();st.textContent=`اتجهز ${n} مفتاح · وصل جديد: ${r.att||0} نتيجة`;if(r.att)setTimeout(()=>dash(),900)}catch(e){st.textContent="اتجهزت المفاتيح، بس السحب فشل — دوس تحديث"}
+  };
   await pull();
 }
 function dImp(el){
@@ -567,7 +842,7 @@ function downloadMedal(u,m){
   x.font="28px Cairo,Tahoma,Arial";x.fillStyle="#444";x.fillText(new Date(m.ts).toLocaleDateString("ar-EG"),540,1270);
   c.toBlob(b=>{const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="وسام-صناع-الأثر.jpg";a.click()},"image/jpeg",.93);
 }
-window.__sanaa={db:()=>db,dec:relayDecrypt,pull:relayPull,topic:RELAY_TOPIC,grades:()=>gradesCanvas()};
+window.__sanaa={db:()=>db,dec:relayDecrypt,pull:relayPull,topic:RELAY_TOPIC,grades:()=>gradesCanvas(),log:()=>logPull(),apply:m=>applyMsgs(m),arch:()=>archiveSync(),la:()=>lastArch,sync:()=>syncNow(),pi:()=>postInbox(),sre:()=>syncAndEscrow(),mk:()=>!!MKEY,pr:()=>!!PRES,ep:()=>ensurePresPub(),post:o=>postRecord(o)};
 // ---------- grades export ----------
 const SHORTF={general:"العام",recycle:"التدوير",tech:"التقنية",agri:"الزراعة",clean:"النظافة",writers:"الكُتاب",quran:"القرآن",recite:"القراءة",poets:"الشعراء",arts:"الفنون"};
 function gradesTitle(){return (db.settings.school||"").trim()||"مبادرة صناع الأثر"}
@@ -635,12 +910,120 @@ function dExport(el){
   <button class="btn" id="dlimg">تحميل الجدول صورة JPG</button>
   <button class="btn sec" id="dlpr">طباعة أو حفظ PDF</button>
   <div class="muted" id="exm"></div></div>`;
-  const inp=$("#sc");inp.oninput=()=>{db.settings.school=inp.value;DB.save(db)};
+  const inp=$("#sc");inp.oninput=()=>{db.settings.school=inp.value;DB.save(db)};inp.onchange=()=>cloudSettings();
   $("#dlimg").onclick=()=>{try{gradesImage();$("#exm").textContent="الملف نزل في التنزيلات"}catch(e){$("#exm").textContent="مش قادر أعمل الملف"}};
   $("#dlpr").onclick=()=>gradesPrint();
 }
+// ---------- cloud (Supabase shared database) ----------
+const SUPA_URL="__SUPA_URL__", SUPA_KEY="__SUPA_KEY__";
+const cloudOn=()=>/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(SUPA_URL)&&SUPA_KEY.length>40;
+function sbH(ex){return Object.assign({apikey:SUPA_KEY,Authorization:"Bearer "+SUPA_KEY,"Content-Type":"application/json"},ex||{})}
+async function sbReq(method,path,body,pref){
+  const r=await fetch(SUPA_URL+"/rest/v1/"+path,{method,headers:sbH(pref?{Prefer:pref}:{}),body:body?JSON.stringify(body):undefined});
+  if(!r.ok)throw new Error("cloud "+r.status);
+  const t=await r.text();return t?JSON.parse(t):null;
+}
+const sbGet=p=>sbReq("GET",p);
+const sbUp=(p,rows,oc)=>sbReq("POST",p+(oc?"?on_conflict="+oc:""),rows,"resolution=merge-duplicates,return=minimal");
+const sbPatch=(p,row)=>sbReq("PATCH",p,row,"return=minimal");
+const sbDel=p=>sbReq("DELETE",p,null,"return=minimal");
+const enc=encodeURIComponent, normName=x=>(x||"").trim().replace(/\s+/g," ");
+function keyForName(n){const f=Object.entries(db.users).find(([k,u])=>u.name&&normName(u.name)===normName(n));return f?f[0]:nameKey(n)}
+function localKey(mk,nm){
+  db.keymap=db.keymap||{};
+  if(db.keymap[mk])return db.keymap[mk];
+  let k=mk;
+  if(nm){const f=Object.entries(db.users).find(([kk,u])=>u.name&&normName(u.name)===normName(nm));if(f)k=f[0]}
+  db.keymap[mk]=k;return k;
+}
+function memberKeyOf(k){if(!k)return null;if(/^[0-9a-f]{16}$/.test(k))return k;db.keymap=db.keymap||{};for(const mk in db.keymap){if(db.keymap[mk]===k)return mk}return null}
+function cloudUser(k,nm){const U=db.users[k]||(db.users[k]={name:"",attempts:[],medals:[],joined:Date.now()});if(nm&&!U.name)U.name=nm;U.attempts=U.attempts||[];U.medals=U.medals||[];return U}
+function rowAttempt(row){return {field:row.field,exam:row.exam||1,mcq:row.mcq||0,graded:row.graded||null,mcqOv:row.mcq_ov||null,time:row.time||0,cheats:row.cheats||0,ts:row.ts,qs:row.qs||null,ans:row.ans||null,partial:!!row.partial,missing:row.missing||null,parts:row.parts||null,cloud:true,sent:true}}
+const gQ=async p=>{try{return await sbGet(p)}catch(e){return null}};
+async function cloudPull(){
+  if(!cloudOn())return 0;
+  const [ats,mds,st,mem,rv,rs]=await Promise.all([
+    gQ("attempts?select=*&order=ts.asc&limit=3000"),
+    gQ("medals?select=*&limit=3000"),
+    gQ("settings?select=*"),
+    (me&&!me.president)?gQ("members?select=name&key=eq."+enc(me.id)):Promise.resolve(null),
+    gQ("medal_revokes?select=*&limit=3000"),
+    gQ("attempt_resets?select=*&limit=3000")
+  ]);
+  if(!ats&&!mds&&!st)throw new Error("cloud down");
+  let n=0;
+  (st||[]).forEach(s=>{if(s.key==="published")db.settings.published=!!s.value;else if(s.key==="announce"&&typeof s.value==="string")db.settings.announce=s.value;else if(s.key==="school"&&typeof s.value==="string")db.settings.school=s.value});
+  (ats||[]).forEach(row=>{
+    const k=localKey(row.member_key,row.member_name),U=cloudUser(k,row.member_name);
+    const rec=rowAttempt(row),ex=U.attempts.find(a=>a.field===row.field);
+    if(ex){const lq=(ex.qs&&ex.qs.length)?ex.qs:null,la=(ex.ans&&ex.ans.length)?ex.ans:null,lo=ex.mcqOv;Object.assign(ex,rec);if(lq&&!row.qs){ex.qs=lq;ex.ans=la;if(lo)ex.mcqOv=lo}}
+    else U.attempts.push(rec);
+    n++;
+  });
+  (mds||[]).forEach(row=>{
+    const k=localKey(row.member_key,row.member_name),U=cloudUser(k,row.member_name),rid="md-"+row.ts+"-"+row.type;
+    if(!U.medals.some(m=>m.relayId===rid||(m.type===row.type&&m.ts===row.ts)))U.medals.push({type:row.type,field:row.field||"",ts:row.ts,relayId:rid});
+  });
+  (rv||[]).forEach(r=>{const k=(db.keymap||{})[r.member_key]||r.member_key;const U=db.users[k];if(U&&U.medals)U.medals=U.medals.filter(m=>!(m.type===r.type&&m.ts===r.ts))});
+  (rs||[]).forEach(r=>{const k=(db.keymap||{})[r.member_key]||r.member_key;const U=db.users[k];if(U&&U.attempts)U.attempts=U.attempts.filter(a=>!(a.field===r.field&&(a.ts||0)<=(r.ts||0)))});
+  if(mem&&mem[0]&&mem[0].name){const U=user();if(U&&!U.name)U.name=mem[0].name}
+  db.cloudAt=Date.now();DB.save(db);
+  return n;
+}
+function rowFor(a,u){return {member_key:me.id,member_name:(u&&u.name)||"",field:a.field,exam:a.exam||1,mcq:mcqOf(a)||0,graded:a.graded||null,mcq_ov:a.mcqOv||null,time:a.time||0,cheats:a.cheats||0,ts:a.ts||Date.now(),qs:a.qs||null,ans:a.ans||null,partial:!!a.partial,missing:a.missing||null,parts:a.parts||null}}
+async function cloudPushAttempt(a,u){if(!cloudOn())return false;try{await sbUp("attempts",[rowFor(a,u||user())],"member_key,field");a.cloud=true;DB.save(db);return true}catch(e){return false}}
+async function cloudPushMember(u){if(!cloudOn()||!u||!u.name)return false;try{await sbUp("members",[{key:me.id,name:u.name}],"key");return true}catch(e){return false}}
+async function cloudPushMedal(mk,u,m){if(!cloudOn()||!mk)return false;try{await sbUp("medals",[{member_key:mk,member_name:(u&&u.name)||"",type:m.type,field:m.field||"",ts:m.ts}],"member_key,type,ts");return true}catch(e){return false}}
+async function cloudRevokeMedal(mk,type,ts){if(!cloudOn()||!mk)return false;try{await sbDel("medals?member_key=eq."+enc(mk)+"&type=eq."+enc(type)+"&ts=eq."+ts);await sbUp("medal_revokes",[{member_key:mk,type,ts}],"member_key,type,ts");return true}catch(e){return false}}
+async function cloudResetAttempt(mk,field,ts){if(!cloudOn()||!mk)return false;try{await sbDel("attempts?member_key=eq."+enc(mk)+"&field=eq."+enc(field));await sbUp("attempt_resets",[{member_key:mk,field,ts:ts||Date.now()}],"member_key,field");return true}catch(e){return false}}
+async function cloudGrade(mk,a){if(!cloudOn()||!mk)return false;try{await sbPatch("attempts?member_key=eq."+enc(mk)+"&field=eq."+enc(a.field),{graded:a.graded||null,mcq:mcqOf(a)||0,mcq_ov:a.mcqOv||null});return true}catch(e){return false}}
+async function cloudSettings(){if(!cloudOn())return false;try{await sbUp("settings",[{key:"published",value:!!db.settings.published},{key:"announce",value:db.settings.announce||""},{key:"school",value:db.settings.school||""}],"key");return true}catch(e){return false}}
+async function cloudPushMine(){
+  if(!cloudOn()||!me)return 0;
+  let n=0;
+  if(!me.president){
+    const u=user();if(u&&u.name){
+      if(await cloudPushMember(u))n++;
+      for(const a of (u.attempts||[])){if(await cloudPushAttempt(a,u))n++}
+      for(const m of (u.medals||[])){if(await cloudPushMedal(me.id,u,m))n++}
+    }
+  }else{
+    for(const [k,u] of Object.entries(db.users)){
+      const mk=memberKeyOf(k);if(!mk||!u.name)continue;
+      try{await sbUp("members",[{key:mk,name:u.name}],"key");n++}catch(e){}
+      for(const a of (u.attempts||[])){try{await sbUp("attempts",[Object.assign(rowFor(a,u),{member_key:mk})],"member_key,field");n++}catch(e){}}
+      for(const m of (u.medals||[])){try{await sbUp("medals",[{member_key:mk,member_name:u.name||"",type:m.type,field:m.field||"",ts:m.ts}],"member_key,type,ts");n++}catch(e){}}
+    }
+  }
+  return n;
+}
 // ---------- boot ----------
 try{const s=JSON.parse(localStorage.getItem(SKEY));if(s&&(s.president||CODE_HASHES.includes(s.hash))){me=s;if(!me.president&&!db.users[me.id])db.users[me.id]={name:"",attempts:[],medals:[]}}}catch(e){}
-applyPrefs();maintBanner();if(!me)login();else if(!resumeIfAny())afterLogin();
-setTimeout(async()=>{try{if(me&&!me.president){await autoSend(user());await autoSync(user())}}catch(e){}},900);
+applyPrefs();maintBanner();
+if(!me)login();
+else if(!resumeIfAny()){
+  if(me.president||!cloudOn())afterLogin();
+  else{
+    app.innerHTML='<div class="card"><h3>جاري تحميل بياناتك</h3><p class="muted">لحظة واحدة...</p></div>';
+    (async()=>{
+      let k=null;try{k=await initMemberKey()}catch(e){}
+      if(!k)return askKey();
+      try{await syncNow()}catch(e){}
+      afterLogin();
+    })();
+  }
+}
+setTimeout(async()=>{
+  if(me&&cloudOn()){
+    try{
+      const n=await cloudPull();
+      if(!me.president){const u=user();if(u){for(const a of (u.attempts||[])){if(!a.cloud)await cloudPushAttempt(a,u)}}}
+      if(n&&["menu","home","board","profile","dash"].includes(curPage))go(curPage);
+    }catch(e){}
+  }
+  if(me&&me.president){try{await initPresKeys();await ensurePresPub();await syncNow()}catch(e){}}
+  if(me&&!me.president){try{await initMemberKey();await syncAndEscrow();const r=await syncNow();if(r&&(r.att||r.medal||r.grade||r.set)&&["menu","home","board","profile"].includes(curPage))go(curPage)}catch(e){}}
+  try{if(me&&!me.president){await autoSend(user());await autoSync(user())}}catch(e){}
+},900);
+setInterval(()=>{if(!me||document.hidden)return;if(me.president){syncNow().then(()=>ensurePresPub()).catch(()=>{})}else{syncAndEscrow().catch(()=>{})}},45000);
 })();
