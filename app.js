@@ -220,9 +220,9 @@ function usersList(){return Object.entries(db.users).filter(([k,u])=>u.name)}
 function dRes(el){
   const all=[];usersList().forEach(([k,u])=>u.attempts.forEach((a,ix)=>all.push({k,ix,name:u.name,...a})));
   const pend=all.filter(a=>!a.graded);
-  el.innerHTML=`<div class="card"><h3>تصحيح (${pend.length} في الانتظار)</h3>${all.length?all.sort((a,b)=>b.ts-a.ts).map(a=>`<div class="card"><div class="row"><b>${esc(a.name)} · ${F(a.field).name} · امتحان ${a.exam}</b><span>${a.graded?sfmt(totalOf(a))+"/"+TOTAL:"لم يُصحح"}</span></div>
+  el.innerHTML=`<div class="card"><h3>تصحيح (${pend.length} في الانتظار)</h3>${all.length?all.sort((a,b)=>b.ts-a.ts).map(a=>`<div class="card"><div class="row"><b>${esc(a.name)} · ${F(a.field).name} · امتحان ${a.exam}</b><span>${a.graded?sfmt(totalOf(a))+"/"+TOTAL:"لم يُصحح"}</span></div>${a.partial?`<div class="muted" style="color:#b45309">ناقص: وصل ${QN-(a.missing||[]).length} من ${QN} سؤال — الناقص مسجل (لا إجابة) لحد ما يتبعت</div>`:""}
    <div class="muted">الوقت ${fmt(a.time)} · مرات الخروج ${a.cheats||0}</div>
-   <details><summary>مراجعة وتصحيح</summary>${a.qs.map((q,i)=>q.essay?`<div class="q" style="font-size:15px;margin-top:8px">${esc(q.q)}</div><div class="opt" style="white-space:pre-wrap">${esc(a.ans[i]||"(لا إجابة)")}</div><label>الدرجة من ${ESS_PTS}</label><select data-g="${a.k}|${a.ix}">${[0,0.5,1,1.5,2].map(n=>`<option value="${n}" ${a.graded&&Number(a.graded[i-MCQN])===n?"selected":""}>${n}</option>`).join("")}</select>`:`<div class="q" style="font-size:15px;margin-top:8px">${i+1}. ${esc(q.q)}</div><div class="muted">إجابة الطالب: ${a.ans[i]===null||a.ans[i]===undefined?"-":esc(q.o[a.ans[i]])} · الصحيحة: ${esc(q.o[q.a])}</div><select data-m="${a.k}|${a.ix}|${i}"><option value="1" ${((a.mcqOv?a.mcqOv[i]:a.ans[i]===q.a))?"selected":""}>صح</option><option value="0" ${((a.mcqOv?a.mcqOv[i]:a.ans[i]===q.a))?"":"selected"}>غلط</option></select>`).join("")}
+   <details><summary>مراجعة وتصحيح</summary>${a.qs.map((q,i)=>q.essay?`<div class="q" style="font-size:15px;margin-top:8px">${esc(q.q)}${q.missing?' <span class="muted">(السؤال ما وصلش)</span>':""}</div><div class="opt" style="white-space:pre-wrap">${esc(a.ans[i]||"(لا إجابة)")}</div><label>الدرجة من ${ESS_PTS}</label><select data-g="${a.k}|${a.ix}">${[0,0.5,1,1.5,2].map(n=>`<option value="${n}" ${a.graded&&Number(a.graded[i-MCQN])===n?"selected":""}>${n}</option>`).join("")}</select>`:`<div class="q" style="font-size:15px;margin-top:8px">${i+1}. ${esc(q.q)}${q.missing?' <span class="muted">(السؤال ما وصلش)</span>':""}</div><div class="muted">إجابة الطالب: ${a.ans[i]===null||a.ans[i]===undefined?"-":esc(q.o[a.ans[i]])} · الصحيحة: ${esc(q.o[q.a])}</div><select data-m="${a.k}|${a.ix}|${i}"><option value="1" ${((a.mcqOv?a.mcqOv[i]:a.ans[i]===q.a))?"selected":""}>صح</option><option value="0" ${((a.mcqOv?a.mcqOv[i]:a.ans[i]===q.a))?"":"selected"}>غلط</option></select>`).join("")}
    <button class="btn sm" data-sv="${a.k}|${a.ix}">حفظ التصحيح</button></details></div>`).join(""):'<p class="muted">لا توجد نتائج بعد</p>'}</div>`;
   el.querySelectorAll("[data-sv]").forEach(b=>b.onclick=()=>{const [k,ix]=b.dataset.sv.split("|");const at=db.users[k].attempts[+ix];
     at.graded=[...el.querySelectorAll(`[data-g="${k}|${ix}"]`)].map(x=>+x.value);
@@ -379,30 +379,51 @@ function sendResultsManual(u){
   <button class="btn sec" onclick="closeModal()">إغلاق</button>`);
   $("#rcopy").onclick=()=>{const t=$("#rcode");t.select();t.setSelectionRange(0,999999);try{document.execCommand("copy")}catch(e){};if(navigator.clipboard)navigator.clipboard.writeText(code).catch(()=>{});$("#rcopy").textContent="تم النسخ"};
 }
-function importPayload(p,seenId){
+function importPayload(p,seenId,arr,partsArr){
   if(!p||!p.n||!p.a)return 0;
   const key=nameKey(p.n);
   if(!db.users[key])db.users[key]={name:p.n,attempts:[],medals:[],joined:Date.now()};
   const U=db.users[key];U.name=p.n;
   const stamp=p.ts||Date.now();
-  if(U.attempts.some(x=>x.field===p.f&&(x.ts===stamp||(seenId&&x.relayId===seenId))))return 0;
   const b=bankFor(p.f);if(!b.ready)return 0;
   const all=[...b.med,...b.hard,...b.essay];
-  const qs=[],ans=[],ov=[];let mcq=0;
-  p.a.forEach(x=>{
-    let q=(x.id!==undefined&&x.id!==null)?all.find(z=>z.id===x.id):null;
-    if(!q&&x.q){
-      const t=(z)=>z.q===x.q||(z.q&&z.q.indexOf(x.q.slice(0,40))===0);
-      const cand=all.filter(t);
-      q=(x.c&&cand.find(z=>!z.essay&&z.o[z.a]===x.c))||cand[0];
+  let full=[];try{full=examQuestions(p.f,(p.x||0)-1)}catch(e){}
+  const byIdx={};
+  (arr||p.a.map((x,j)=>({abs:(p.pi?p.pi*4:0)+j,x}))).forEach(it=>{if(it&&it.x)byIdx[it.abs]=it.x});
+  const qs=[],ans=[],ov=[];const missing=[];let mcq=0;
+  for(let i=0;i<QN;i++){
+    const x=byIdx[i],base=full[i]||null;
+    if(!x){
+      missing.push(i);
+      if(base&&base.essay){qs.push({q:base.q,essay:true,id:base.id,missing:true});ans.push("")}
+      else{qs.push({q:base?base.q:"(السؤال ما وصلش)",o:base?base.o:["-","-"],a:base?base.a:1,id:base?base.id:undefined,missing:true});ans.push(null);ov.push(false)}
+      continue;
     }
-    if(!q){qs.push({q:x.q||"(سؤال غير موجود في البنك)",o:["-","-"],a:1,id:x.id});ans.push(null);ov.push(false);return}
-    if(q.essay){qs.push({q:q.q,essay:true,id:q.id});ans.push(x.v===null?"":x.v);return}
-    const correct=q.o[q.a],chosen=(x.v===null?null:x.v),right=chosen===correct;
-    qs.push({q:q.q,o:[chosen===null?"(لا إجابة)":chosen,correct],a:1,id:q.id});
+    let q=(x.id!==undefined&&x.id!==null)?all.find(z=>z.id===x.id):null;
+    if(!q&&x.q){const t=z=>z.q===x.q||(z.q&&z.q.indexOf(x.q.slice(0,40))===0);const cand=all.filter(t);q=(x.c&&cand.find(z=>!z.essay&&z.o[z.a]===x.c))||cand[0]}
+    if(!q)q=base;
+    const isEssay=(x.c===null)||(q&&q.essay)||(base&&base.essay&&!x.c);
+    if(isEssay){qs.push({q:(q&&q.q)||(x.q||"(سؤال)"),essay:true,id:q?q.id:(base?base.id:undefined)});ans.push(x.v===null||x.v===undefined?"":x.v);continue}
+    const correct=x.c||(q?q.o[q.a]:(base?base.o[base.a]:"-"));
+    const chosen=(x.v===null||x.v===undefined)?null:x.v;
+    const right=chosen===correct;
+    qs.push({q:(q&&q.q)||(base&&base.q)||x.q||"",o:[chosen===null?"(لا إجابة)":chosen,correct],a:1,id:q?q.id:(base?base.id:undefined)});
     ans.push(chosen===null?null:0);ov.push(right);if(right)mcq++;
-  });
-  U.attempts.push({field:p.f,exam:p.x,mcq,mcqOv:ov,graded:null,time:p.t||0,cheats:p.c||0,ts:stamp,qs,ans,imported:true,relayId:seenId||null});
+  }
+  const ex=U.attempts.find(a=>a.field===p.f&&a.ts===stamp);
+  if(ex){
+    const oldP=(ex.parts||[]).join(",");
+    if(oldP===partsArr.join(",")&&!missing.length)return 0;
+    for(let i=0;i<QN;i++){
+      if(!byIdx[i])continue;
+      ex.qs[i]=qs[i];ex.ans[i]=ans[i];
+      if(!qs[i].essay)ex.mcqOv[i]=ov[i];
+    }
+    ex.mcq=(ex.mcqOv||[]).filter(Boolean).length;
+    ex.partial=missing.length>0;ex.missing=missing;ex.parts=partsArr;
+    return 1;
+  }
+  U.attempts.push({field:p.f,exam:p.x,mcq,mcqOv:ov,graded:null,time:p.t||0,cheats:p.c||0,ts:stamp,qs,ans,imported:true,relayId:seenId||null,partial:missing.length>0,missing,parts:partsArr});
   return 1;
 }
 async function dRelay(el){
@@ -426,10 +447,12 @@ async function dRelay(el){
     }
     Object.entries(pend).forEach(([k,x])=>{
       const idx=Object.keys(x.parts).map(Number).sort((a,b)=>a-b);
-      if(idx.length<(x.base.pn||1)){waiting++;part.push(`${x.base.n} · ${F(x.base.f).name} (${idx.length}/${x.base.pn||1})`);return}
-      const merged={...x.base,a:[].concat(...idx.map(i=>x.parts[i]))};
-      added+=importPayload(merged,(ids[k]||[])[0]||null);
-      (ids[k]||[]).forEach(id=>seen[id]=1);
+      const need=x.base.pn||1;
+      const arr=[];
+      idx.forEach(pi=>{(x.parts[pi]||[]).forEach((it,j)=>{arr[pi*4+j]={abs:pi*4+j,x:it}})});
+      added+=importPayload(x.base,(ids[k]||[])[0]||null,arr,idx);
+      if(idx.length>=need){(ids[k]||[]).forEach(id=>seen[id]=1)}
+      else{waiting++;part.push(`${x.base.n} · ${F(x.base.f).name} (${idx.length}/${need})`)}
     });
     DB.save(db);
     const got=[];
