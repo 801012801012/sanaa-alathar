@@ -10,7 +10,9 @@ const DB={
   load(){try{return JSON.parse(localStorage.getItem(KEY))||{users:{}}}catch(e){return {users:{}}}},
   save(d){localStorage.setItem(KEY,JSON.stringify(d))}
 };
-let db=DB.load(), me=null;db.content=db.content||{sections:[{id:"rules",title:"لوائح المبادرة",items:[{t:"لائحة الاختبارات",b:"لكل عضو امتحان واحد في كل مجال. الخروج من صفحة الاختبار يُعد محاولة غش ويُستبدل الامتحان. تُصحَّح الأسئلة المقالية بمعرفة رئيس المبادرة."}]},{id:"news",title:"الأخبار",items:[{t:"إطلاق موقع الاختبارات",b:"تم إطلاق موقع مبادرة صناع الأثر للاختبارات الإلكترونية."}]},{id:"about",title:"عن المبادرة",items:[{t:"مبادرة صناع الأثر",b:"رئيس المبادرة: محمد ربيع عبد الخالق."}]}]};db.qedit=db.qedit||{};db.settings=Object.assign({},SETTINGS_DEFAULT,db.settings||{}); // me={id,hash,president}
+let db=DB.load(), me=null;db.content=db.content||{sections:[{id:"rules",title:"لوائح المبادرة",items:[{t:"لائحة الاختبارات",b:"لكل عضو امتحان واحد في كل مجال. الخروج من صفحة الاختبار يُعد محاولة غش ويُستبدل الامتحان. تُصحَّح الأسئلة المقالية بمعرفة رئيس المبادرة."}]},{id:"news",title:"الأخبار",items:[{t:"إطلاق موقع الاختبارات",b:"تم إطلاق موقع مبادرة صناع الأثر للاختبارات الإلكترونية."}]},{id:"about",title:"عن المبادرة",items:[{t:"مبادرة صناع الأثر",b:"رئيس المبادرة: محمد إبراهيم عبدالخالق."}]}]};// migrate stored content that still carries the previous president name
+(function(){try{const P="محمد إبراهيم عبدالخالق",OLD="محمد ربيع عبد الخالق";let ch=false;(db.content.sections||[]).forEach(x=>(x.items||[]).forEach(i=>{["t","b"].forEach(k=>{if(typeof i[k]==="string"&&i[k].indexOf(OLD)>=0){i[k]=i[k].split(OLD).join(P);ch=true}})}));if(ch)DB.save(db)}catch(e){}})();
+db.qedit=db.qedit||{};db.settings=Object.assign({},SETTINGS_DEFAULT,db.settings||{}); // me={id,hash,president}
 function user(){return db.users[me.id]}
 // ---------- question bank ----------
 function bankFor(fid){
@@ -76,7 +78,7 @@ function askName(){
 // ---------- menu ----------
 function menu(){
   const secs=db.content.sections;
-  app.innerHTML=`<div class="card hero"><h1>القائمة الرئيسية</h1><p class="muted">رئيس المبادرة: محمد ربيع عبد الخالق</p></div><div class="grid">
+  app.innerHTML=`<div class="card hero"><h1>القائمة الرئيسية</h1><p class="muted">رئيس المبادرة: محمد إبراهيم عبدالخالق</p></div><div class="grid">
   ${me.president?"":'<button class="fld dark" data-go="home"><span class="n">›</span><span class="t">الاختبارات</span></button>'}
   ${secs.map(x=>`<button class="fld" data-sec="${x.id}"><span class="n">›</span><span class="t">${esc(x.title)}</span></button>`).join("")}
   ${me.president?"":'<button class="fld" data-go="profile"><span class="n">›</span><span class="t">ملفي الشخصي</span></button>'}
@@ -172,11 +174,11 @@ function profile(){
 function applyPrefs(){const p=JSON.parse(localStorage.getItem("sanaa_prefs")||"{}");document.documentElement.style.fontSize=p.big?"18px":"16px"}
 function settings(){
   const p=JSON.parse(localStorage.getItem("sanaa_prefs")||"{}");
-  const nm=me.president?(me.admin?"مدير الموقع":"رئيس المبادرة: محمد ربيع عبد الخالق"):user().name;
+  const nm=me.president?(me.admin?"مدير الموقع":"رئيس المبادرة: محمد إبراهيم عبدالخالق"):user().name;
   app.innerHTML=`<div class="card"><h2>الإعدادات</h2><div class="row"><div><b>${esc(nm)}</b><div class="muted">${me.president?"حساب إداري":"حساب عضو"}</div></div></div></div>
   ${me.president?"":`<div class="card"><h3>الاسم الثلاثي</h3><input id="sn" value="${esc(user().name)}" style="text-align:right"><div class="err" id="se"></div><button class="btn sm" id="ssn">حفظ الاسم</button></div>`}
   <div class="card"><h3>العرض</h3><label class="row"><span>تكبير الخط</span><input type="checkbox" id="bg" style="width:28px;height:28px" ${p.big?"checked":""}></label></div>
-  <div class="card"><h3>عن الموقع</h3><p class="muted">مبادرة صناع الأثر · منصة الاختبارات الإلكترونية<br>رئيس المبادرة: محمد ربيع عبد الخالق<br>الإصدار 1.0</p></div>
+  <div class="card"><h3>عن الموقع</h3><p class="muted">مبادرة صناع الأثر · منصة الاختبارات الإلكترونية<br>رئيس المبادرة: محمد إبراهيم عبدالخالق<br>الإصدار 1.0</p></div>
   <button class="btn" id="lo">تسجيل الخروج</button>`;
   $("#bg").onchange=e=>{localStorage.setItem("sanaa_prefs",JSON.stringify({big:e.target.checked}));applyPrefs()};
   const sv=$("#ssn");if(sv)sv.onclick=()=>{const v=$("#sn").value.trim();if(v.split(/\s+/).filter(Boolean).length<3){$("#se").textContent="اكتب الاسم الثلاثي الحقيقي";return}user().name=v;DB.save(db);$("#se").textContent="تم الحفظ"};
@@ -272,7 +274,7 @@ function downloadMedal(u,m){
   x.fillStyle=d.color;x.font="bold 76px Cairo,Tahoma,Arial";x.fillText(d.name,540,930);
   x.fillStyle="#000";x.font="bold 66px Cairo,Tahoma,Arial";x.fillText(u.name,540,1040);
   x.font="38px Cairo,Tahoma,Arial";x.fillStyle="#444";x.fillText("في مجال: "+(m.field?F(m.field).name:"عام"),540,1110);
-  x.fillStyle="#000";x.font="bold 36px Cairo,Tahoma,Arial";x.fillText("رئيس المبادرة: محمد ربيع عبد الخالق",540,1220);
+  x.fillStyle="#000";x.font="bold 36px Cairo,Tahoma,Arial";x.fillText("رئيس المبادرة: محمد إبراهيم عبدالخالق",540,1220);
   x.font="28px Cairo,Tahoma,Arial";x.fillStyle="#444";x.fillText(new Date(m.ts).toLocaleDateString("ar-EG"),540,1270);
   c.toBlob(b=>{const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="وسام-صناع-الأثر.jpg";a.click()},"image/jpeg",.93);
 }
