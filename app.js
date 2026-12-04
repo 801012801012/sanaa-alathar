@@ -36,6 +36,11 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",
 const fmt=s=>Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
 function modal(html){const m=$("#modal");m.innerHTML='<div class="box">'+html+"</div>";m.classList.remove("hidden")}
 function closeModal(){$("#modal").classList.add("hidden")}
+function toast(msg){
+  let t=document.getElementById("toast");if(!t){t=document.createElement("div");t.id="toast";
+    t.style.cssText="position:fixed;left:12px;right:12px;bottom:18px;z-index:99;background:#0b6b3a;color:#fff;padding:12px 16px;border-radius:12px;font-size:15px;text-align:center;box-shadow:0 6px 20px #0003;opacity:0;transition:opacity .25s";document.body.appendChild(t)}
+  t.textContent=msg;t.style.opacity="1";clearTimeout(window.__tt);window.__tt=setTimeout(()=>t.style.opacity="0",4500);
+}
 window.closeModal=closeModal;
 function setNav(cur){
   nav.innerHTML="";
@@ -168,7 +173,7 @@ function profile(){
   app.innerHTML=`<div class="card hero"><div class="avatar">${esc(u.name.trim()[0]||"؟")}</div><h2>${esc(u.name)}</h2><p class="muted">عضو في مبادرة صناع الأثر</p><div class="stats"><div><b>${u.attempts.length}</b><span>اختبارات</span></div><div><b>${u.medals.length}</b><span>أوسمة</span></div><div><b>${FIELDS.length-u.attempts.length}</b><span>متبقية</span></div></div></div>
   <div class="card"><h3>درجاتي</h3>${u.attempts.length?`<table><tr><th>المجال</th><th>الدرجة</th><th>الوقت</th></tr>${u.attempts.map(a=>`<tr><td>${F(a.field).name}</td><td>${released()&&a.graded?totalOf(a)+"/"+TOTAL:"في انتظار التصحيح"}</td><td>${fmt(a.time)}</td></tr>`).join("")}</table>`:'<p class="muted">لسه ما بدأتش أي اختبار</p>'}</div>
   <div class="card"><h3>أوسمتي</h3>${medalsHtml(u,true)}</div>
-  <div class="card"><h3>إرسال نتيجتي للرئيس</h3><p class="muted">اضغط الزر وهتتبعت نتيجتك أوتوماتيك لرئيس المبادرة على النت، وتتشال نسخة الإجابات من تليفونك.</p><button class="btn" id="sendres">إرسال نتيجتي للرئيس</button></div>`;
+  <div class="card"><h3>نتيجتك بتروح للرئيس لوحدها</h3><p class="muted">أول ما تفتح الموقع، أي نتيجة لسه ما اتبعتتش بتتبعت أوتوماتيك لرئيس المبادرة على النت، وتتشال نسخة الإجابات من تليفونك. لو حابب تتأكد، اضغط الزر.</p><button class="btn sec" id="sendres">تأكيد إرسال النتيجة</button></div>`;
   app.querySelectorAll("[data-dl]").forEach(b=>b.onclick=()=>downloadMedal(u,u.medals[+b.dataset.dl]));
   const sb=$("#sendres");if(sb)sb.onclick=()=>sendResults(u);
 }
@@ -320,6 +325,19 @@ function chunkPayload(p){
   for(let i=0;i<p.a.length;i+=per)out.push(i/per);
   return out.map((pi)=>({...p,a:p.a.slice(pi*per,pi*per+per),pi,pn:out.length}));
 }
+async function autoSend(u){
+  if(!u||!u.name||!u.attempts)return 0;
+  const pend=u.attempts.filter(a=>!a.sent&&a.qs&&a.qs.length);
+  if(!pend.length)return 0;
+  let ok=0;
+  for(const a of pend){
+    try{const ch=chunkPayload(attemptPayload(u.name,a));for(const c of ch)await relayPost(await relayEncrypt(c));
+      a.sent=true;a.sentAt=Date.now();delete a.qs;delete a.ans;delete a.graded;delete a.mcqOv;ok++;
+    }catch(e){}
+  }
+  if(ok){DB.save(db);toast("تم إرسال نتيجتك للرئيس تلقائياً")}
+  return ok;
+}
 async function sendResults(u){
   if(!u.attempts.length)return modal(`<h3>مفيش نتائج</h3><p>لسه ما سلمتش أي امتحان.</p><button class="btn" onclick="closeModal()">تمام</button>`);
   const pend=u.attempts.filter(a=>!a.sent&&a.qs&&a.qs.length);
@@ -465,4 +483,5 @@ window.__sanaa={db:()=>db,dec:relayDecrypt,pull:relayPull,topic:RELAY_TOPIC};
 // ---------- boot ----------
 try{const s=JSON.parse(localStorage.getItem(SKEY));if(s&&(s.president||CODE_HASHES.includes(s.hash))){me=s;if(!me.president&&!db.users[me.id])db.users[me.id]={name:"",attempts:[],medals:[]}}}catch(e){}
 applyPrefs();if(!me)login();else if(!resumeIfAny())afterLogin();
+setTimeout(()=>{try{if(me&&!me.president)autoSend(user())}catch(e){}},900);
 })();
