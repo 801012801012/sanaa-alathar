@@ -253,7 +253,7 @@ function dash(){
   const tabs=[["res","النتائج والتصحيح"],["rel","النتائج الواردة"],["imp","استيراد يدوي"],["mem","الأعضاء"],["q","الأسئلة"],["cnt","المحتوى"],["exp","تصدير الدرجات"],["set","الإعدادات والأوسمة"]];
   app.innerHTML=`<div class="card"><h2>${me.admin?"لوحة إدارة الموقع":"لوحة رئيس المبادرة"}</h2><div>${tabs.map(([k,t])=>`<button class="btn sm ${k===dtab?"":"sec"}" data-t="${k}">${t}</button>`).join(" ")}</div></div><div id="dbody"></div>`;
   app.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{dtab=b.dataset.t;dash()});
-  setTimeout(async()=>{let n=0;for(const uu of Object.values(db.users)){for(const md of (uu.medals||[])){if(md.sent)continue;try{await pushMedal(uu.name,md);n++}catch(e){}}}for(const uu of Object.values(db.users)){for(const at of (uu.attempts||[])){if(!at.graded||at.gsent)continue;try{if(await pushGrade(uu,at)){at.gsent=true;n++}}catch(e){}}}if(me&&me.president){try{await publishNames()}catch(e){}}for(const rv of (db.revoked||[])){if(rv.sent)continue;try{await pushRevoke(rv);n++}catch(e){}}if(n)DB.save(db)},1200);
+  setTimeout(async()=>{let n=0;for(const uu of Object.values(db.users)){for(const md of (uu.medals||[])){if(md.sent)continue;try{await pushMedal(uu.name,md);n++}catch(e){}}}for(const uu of Object.values(db.users)){for(const at of (uu.attempts||[])){if(!at.graded||at.gsent)continue;try{if(await pushGrade(uu,at)){at.gsent=true;n++}}catch(e){}}}if(me&&me.president){try{await publishNames()}catch(e){}try{await pushPresState()}catch(e){}}for(const rv of (db.revoked||[])){if(rv.sent)continue;try{await pushRevoke(rv);n++}catch(e){}}if(n)DB.save(db)},1200);
   setTimeout(async()=>{if(!cloudOn())return;try{const n=await cloudPull();if(n)({res:dRes,rel:dRelay,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,exp:dExport,set:dSet})[dtab]($("#dbody"))}catch(e){}},700);
   ({res:dRes,rel:dRelay,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,exp:dExport,set:dSet})[dtab]($("#dbody"));
 }
@@ -282,7 +282,7 @@ function dRes(el){
   el.querySelectorAll("[data-sv]").forEach(b=>b.onclick=()=>{const [k,ix]=b.dataset.sv.split("|");const at=db.users[k].attempts[+ix];
     at.graded=[...el.querySelectorAll(`[data-g="${k}|${ix}"]`)].map(x=>+x.value);
     const ov=[];el.querySelectorAll(`[data-m^="${k}|${ix}|"]`).forEach(x=>{ov[+x.dataset.m.split("|")[2]]=x.value==="1"});at.mcqOv=ov.map(v=>!!v);
-    DB.save(db);cloudGrade(memberKeyOf(k),at);pushGrade(db.users[k],at);dash()});
+    at.gAt=Date.now();DB.save(db);cloudGrade(memberKeyOf(k),at);pushGrade(db.users[k],at);(async()=>{try{await pushPresState()}catch(e){}})();dash()});
 }
 function dMem(el){
   const us=usersList();
@@ -341,6 +341,7 @@ function dSet(el){
     let m1="تم منح الوسام واتبعت لصاحب الحساب — هيظهر عنده أول ما يفتح الموقع";
     try{await pushMedal(uu.name,md);DB.save(db)}catch(e){m1="الوسام اتسجل هنا، وهيتسلم للعضو أول ما يفتح الموقع"}
     const mk=memberKeyOf(k);if(mk){const cok=await cloudPushMedal(mk,uu,md);if(cok)m1="تم منح الوسام — هيظهر عنده أول ما يفتح الموقع"}
+    (async()=>{try{await pushPresState()}catch(e){}})();
     dSet(el);const b1=$("#awm");if(b1)b1.textContent=m1};
   el.querySelectorAll("[data-rv]").forEach(btn=>btn.onclick=async()=>{
     const [kk,ii]=btn.dataset.rv.split("|");const uu=db.users[kk];const md=uu&&uu.medals?uu.medals[+ii]:null;if(!md)return;
@@ -515,6 +516,7 @@ async function syncNow(){  const {msgs,logN}=await pullAll();
   }
   let res=await applyRecords(recs);
   if(res.set){db.relaySeen={};DB.save(db);const r2=await applyRecords(recs);["att","medal","grade","inbox"].forEach(k=>{if(r2[k])res[k]=(res[k]||0)+r2[k]})}
+  try{const pn=await applyPst(recs);if(pn)res.grade=(res.grade||0)+pn;if(me&&me.president)await pushPresState()}catch(e){}
   res.logN=logN;res.total=msgs.length;
   return res;
 }
@@ -808,6 +810,40 @@ async function pushRevoke(rv){
   await postRecord({v:2,k:"medal",id,iv:env.iv,ct:env.ct});
   rv.sent=true;
 }
+function pstPayload(){
+  const g=[],md=[];
+  Object.values(db.users).forEach(u=>{if(!u.name)return;(u.attempts||[]).forEach(a=>{if(a.graded)g.push({n:u.name,f:a.field,x:a.exam,ts:a.ts,gr:a.graded,ov:a.mcqOv||null,mq:a.mcq||0,g:a.gAt||0})});(u.medals||[]).forEach(m=>md.push({n:u.name,t:m.type,f:m.field||"",ts:m.ts}))});
+  return {v:1,g,md};
+}
+async function pushPresState(){
+  if(!PRES||!MKEY||!me||!me.president)return false;
+  const pl=pstPayload();if(!pl.g.length&&!pl.md.length)return false;
+  const sig=JSON.stringify(pl);
+  if(db.pstPosted===sig)return false;
+  const env=await aesEnc(MKEY,pl);
+  await postRecord({v:2,k:"pgr",iv:env.iv,ct:env.ct});
+  db.pstPosted=sig;DB.save(db);return true;
+}
+async function applyPst(recs){
+  let n=0;
+  if(!me||!me.president||!MKEY)return 0;
+  for(const p of recs){
+    if(!p||p.k!=="pgr")continue;
+    const pay=await aesDec(MKEY,{iv:p.iv,ct:p.ct});if(!pay)continue;
+    (pay.g||[]).forEach(it=>{
+      if(it.g>=1796417880000&&it.g<=1796421812000)return;
+      const key=keyForName(it.n);const U=db.users[key];if(!U)return;
+      const ex=(U.attempts||[]).find(z=>z.field===it.f&&((it.x&&z.exam)?z.exam===it.x:z.ts===it.ts));if(!ex)return;
+      if(!ex.graded||(it.g||0)>(ex.gAt||0)){ex.graded=it.gr;if(it.ov)ex.mcqOv=it.ov;ex.mcq=it.mq;ex.gAt=it.g||0;n++}
+    });
+    (pay.md||[]).forEach(it=>{
+      const key=keyForName(it.n);const U=db.users[key];if(!U)return;
+      U.medals=U.medals||[];if(!U.medals.some(m=>m.type===it.t&&m.ts===it.ts)){U.medals.push({type:it.t,field:it.f,ts:it.ts,sent:true});n++}
+    });
+  }
+  if(n)DB.save(db);
+  return n;
+}
 async function publishNames(){
   if(!PRES)return 0;
   db.nmPosted=db.nmPosted||{};let n=0;
@@ -1017,7 +1053,7 @@ function downloadMedal(u,m){
   x.font="28px Cairo,Tahoma,Arial";x.fillStyle="#444";x.fillText(new Date(m.ts).toLocaleDateString("ar-EG"),540,1270);
   c.toBlob(b=>{const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="وسام-صناع-الأثر.jpg";a.click()},"image/jpeg",.93);
 }
-window.__sanaa={db:()=>db,dec:relayDecrypt,pull:relayPull,topic:RELAY_TOPIC,grades:()=>gradesCanvas(),log:()=>logPull(),apply:m=>applyMsgs(m),arch:()=>archiveSync(),la:()=>lastArch,sync:()=>syncNow(),pi:()=>postInbox(),sre:()=>syncAndEscrow(),mk:()=>!!MKEY,pr:()=>!!PRES,ep:()=>ensurePresPub(),post:o=>postRecord(o),v1:p=>v1ToAttempt(p),nm:x=>normName(x),seen:()=>Object.keys(db.relaySeen||{}).length,pg:(u,a)=>pushGrade(u,a),mg:()=>mergeOldGrades(),dsh:()=>dash()};
+window.__sanaa={db:()=>db,dec:relayDecrypt,pull:relayPull,topic:RELAY_TOPIC,grades:()=>gradesCanvas(),log:()=>logPull(),apply:m=>applyMsgs(m),arch:()=>archiveSync(),la:()=>lastArch,sync:()=>syncNow(),pi:()=>postInbox(),sre:()=>syncAndEscrow(),mk:()=>!!MKEY,pr:()=>!!PRES,ep:()=>ensurePresPub(),post:o=>postRecord(o),v1:p=>v1ToAttempt(p),nm:x=>normName(x),seen:()=>Object.keys(db.relaySeen||{}).length,pg:(u,a)=>pushGrade(u,a),pps:()=>pushPresState(),mg:()=>mergeOldGrades(),dsh:()=>dash()};
 // ---------- grades export ----------
 const SHORTF={general:"العام",recycle:"التدوير",tech:"التقنية",agri:"الزراعة",clean:"النظافة",writers:"الكُتاب",quran:"القرآن",recite:"القراءة",poets:"الشعراء",arts:"الفنون"};
 function gradesTitle(){return (db.settings.school||"").trim()||"مبادرة صناع الأثر"}
