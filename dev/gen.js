@@ -6,7 +6,8 @@ function mul(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15
 function seed(s){let h=2166136261;for(const c of s){h^=c.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0}
 function shuf(arr,r){const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function line(q,opts,ans,hard){
-  const u=[...new Set(opts)];if(u.length<4)throw new Error("dup opts: "+q);
+  const u=[...new Set(opts)];if(u.length<4){console.error("SKIP",q);return null};
+  if(u.filter(o=>o!==ans).length<3)return null;
   const r=mul(seed(q+"#"+field));
   const rest=shuf(u.filter(o=>o!==ans),r).slice(0,3);
   const all=shuf([ans,...rest],r);
@@ -16,7 +17,7 @@ const med=[],hard=[];
 function direct(rel,pool,isHard){
   rel.items.forEach(([v,ans])=>{
     const q=rel.stem.split("{v}").join(v);
-    pool.push(line(q,rel.opts,ans,isHard));
+    const L=line(q,rel.opts,ans,isHard);if(L)pool.push(L);
   });
 }
 function reverse(rel,pool){
@@ -27,7 +28,7 @@ function reverse(rel,pool){
       const q=rel.rev.split("{v}").join(a);
       const others=[...new Set(rel.items.map(x=>x[0]).filter(x=>x!==v&&!vals.includes(x)))];
       if(others.length<3)return;
-      pool.push(line(q,others,v,true));
+      const L=line(q,others,v,true);if(L)pool.push(L);
     });
   });
 }
