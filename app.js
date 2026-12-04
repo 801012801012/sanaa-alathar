@@ -211,11 +211,11 @@ function board(fid){
 // ---------- president ----------
 let dtab="rel";
 function dash(){
-  const tabs=[["res","النتائج والتصحيح"],["rel","النتائج الواردة"],["imp","استيراد يدوي"],["mem","الأعضاء"],["q","الأسئلة"],["cnt","المحتوى"],["set","الإعدادات والأوسمة"]];
+  const tabs=[["res","النتائج والتصحيح"],["rel","النتائج الواردة"],["imp","استيراد يدوي"],["mem","الأعضاء"],["q","الأسئلة"],["cnt","المحتوى"],["exp","تصدير الدرجات"],["set","الإعدادات والأوسمة"]];
   app.innerHTML=`<div class="card"><h2>${me.admin?"لوحة إدارة الموقع":"لوحة رئيس المبادرة"}</h2><div>${tabs.map(([k,t])=>`<button class="btn sm ${k===dtab?"":"sec"}" data-t="${k}">${t}</button>`).join(" ")}</div></div><div id="dbody"></div>`;
   app.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{dtab=b.dataset.t;dash()});
   setTimeout(async()=>{let n=0;for(const uu of Object.values(db.users)){for(const md of (uu.medals||[])){if(md.sent)continue;try{await pushMedal(md,uu.name);n++}catch(e){}}}for(const rv of (db.revoked||[])){if(rv.sent)continue;try{await pushRevoke(rv);n++}catch(e){}}if(n)DB.save(db)},1200);
-  ({res:dRes,rel:dRelay,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,set:dSet})[dtab]($("#dbody"));
+  ({res:dRes,rel:dRelay,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,exp:dExport,set:dSet})[dtab]($("#dbody"));
 }
 function usersList(){return Object.entries(db.users).filter(([k,u])=>u.name)}
 function dRes(el){
@@ -561,7 +561,78 @@ function downloadMedal(u,m){
   x.font="28px Cairo,Tahoma,Arial";x.fillStyle="#444";x.fillText(new Date(m.ts).toLocaleDateString("ar-EG"),540,1270);
   c.toBlob(b=>{const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="وسام-صناع-الأثر.jpg";a.click()},"image/jpeg",.93);
 }
-window.__sanaa={db:()=>db,dec:relayDecrypt,pull:relayPull,topic:RELAY_TOPIC};
+window.__sanaa={db:()=>db,dec:relayDecrypt,pull:relayPull,topic:RELAY_TOPIC,grades:()=>gradesCanvas()};
+// ---------- grades export ----------
+const SHORTF={general:"العام",recycle:"التدوير",tech:"التقنية",agri:"الزراعة",clean:"النظافة",writers:"الكُتاب",quran:"القرآن",recite:"القراءة",poets:"الشعراء",arts:"الفنون"};
+function gradesTitle(){return (db.settings.school||"").trim()||"مبادرة صناع الأثر"}
+function gradesRows(){
+  const rows=[];
+  Object.values(db.users).forEach(u=>{if(!u.name)return;
+    const cells=FIELDS.map(f=>{const a=(u.attempts||[]).find(x=>x.field===f.id);return a&&a.graded?sfmt(totalOf(a)):(a?"لم يصحح":"")});
+    const graded=(u.attempts||[]).filter(a=>a.graded);
+    const total=graded.reduce((t,a)=>t+totalOf(a),0);
+    const tsec=graded.reduce((t,a)=>t+(a.time||0),0);
+    rows.push({name:u.name,cells,med:(u.medals||[]).length,n:graded.length,total:sfmt(total),time:tsec?fmt(tsec):"—"});
+  });
+  rows.sort((a,b)=>Number(b.total)-Number(a.total)||a.name.localeCompare(b.name,"ar"));
+  return rows;
+}
+function gradesCanvas(){
+  const rows=gradesRows();if(!rows.length)return null;
+  const title=gradesTitle();
+  const cols=[{w:70,t:"#"},{w:420,t:"الاسم"}].concat(FIELDS.map(f=>({w:124,t:SHORTF[f.id]||f.name}))).concat([{w:150,t:"المجموع"},{w:140,t:"الوقت"},{w:110,t:"الأوسمة"}]);
+  const W=cols.reduce((a,c)=>a+c.w,0)+80;
+  const top=300,hh=95,rh=66,foot=140;
+  const H=top+hh+rh*rows.length+foot;
+  const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
+  x.fillStyle="#fff";x.fillRect(0,0,W,H);
+  x.strokeStyle="#111";x.lineWidth=10;x.strokeRect(20,20,W-40,H-40);
+  x.textAlign="center";x.direction="rtl";x.fillStyle="#111";
+  x.font="bold 64px Cairo,Tahoma,Arial";x.fillText(title,W/2,120);
+  x.font="42px Cairo,Tahoma,Arial";x.fillText("نتائج امتحانات مبادرة صناع الأثر",W/2,192);
+  x.font="30px Cairo,Tahoma,Arial";x.fillStyle="#555";x.fillText(new Date().toLocaleDateString("ar-EG"),W/2,248);
+  x.fillStyle="#111";x.fillRect(40,top,W-80,hh);
+  x.fillStyle="#fff";x.font="bold 26px Cairo,Tahoma,Arial";
+  let cx=W-40;
+  cols.forEach(col=>{x.fillText(col.t,cx-col.w/2,top+hh/2+11);cx-=col.w});
+  rows.forEach((r,i)=>{
+    const y=top+hh+i*rh;
+    if(i%2){x.fillStyle="#f1f1f1";x.fillRect(40,y,W-80,rh)}
+    cx=W-40;
+    const vals=[String(i+1),r.name].concat(r.cells).concat([r.total,r.time,String(r.med)]);
+    cols.forEach((col,j)=>{x.fillStyle="#111";x.font=(j===1?"bold 30px":"30px")+" Cairo,Tahoma,Arial";
+      x.fillText(String(vals[j]===""?"—":vals[j]),cx-col.w/2,y+rh/2+10);cx-=col.w});
+  });
+  x.strokeStyle="#999";x.lineWidth=1;
+  for(let i=0;i<=rows.length+1;i++){const y=top+i*rh+(i===0?0:hh-rh*(i>0?0:0));}
+  x.fillStyle="#555";x.font="28px Cairo,Tahoma,Arial";
+  x.fillText("رئيس المبادرة: محمد إبراهيم عبد الخالق",W/2,H-55);
+  return c;
+}
+function gradesImage(){
+  const c=gradesCanvas();if(!c)return toast("مفيش نتائج لتصديرها");
+  c.toBlob(b=>{const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="نتائج-صناع-الأثر.jpg";a.click()},"image/jpeg",.95);
+}
+function gradesPrint(){
+  const rows=gradesRows();if(!rows.length)return toast("مفيش نتائج لتصديرها");
+  const title=gradesTitle();
+  const w=window.open("","_blank");
+  if(!w)return toast("المتصفح منع النافذة — استخدم تحميل الصورة");
+  const h='<html dir="rtl"><head><meta charset="utf-8"><title>'+esc(title)+'</title><style>body{font-family:Cairo,Tahoma,Arial;padding:14px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #333;padding:4px;text-align:center}th{background:#eee}h1{font-size:20px;text-align:center;margin:6px}h2{font-size:13px;text-align:center;font-weight:400;margin:6px}</style></head><body><h1>'+esc(title)+'</h1><h2>نتائج امتحانات مبادرة صناع الأثر — '+new Date().toLocaleDateString("ar-EG")+'</h2><table><tr><th>#</th><th>الاسم</th>'+FIELDS.map(f=>'<th>'+esc(SHORTF[f.id]||f.name)+'</th>').join("")+'<th>المجموع</th><th>الوقت</th><th>الأوسمة</th></tr>'+rows.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(r.name)+'</td>'+r.cells.map(v=>'<td>'+esc(v||"—")+'</td>').join("")+'<td>'+r.total+'</td><td>'+r.time+'</td><td>'+r.med+'</td></tr>').join("")+'</table></body></html>';
+  w.document.write(h);w.document.close();setTimeout(()=>{try{w.print()}catch(e){}},500);
+}
+function dExport(el){
+  el.innerHTML=`<div class="card"><h3>تصدير الدرجات</h3>
+  <label>العنوان اللي يظهر فوق الجدول (اسم المدرسة)</label>
+  <input id="sc" value="${esc(db.settings.school||"")}" placeholder="مدرسة ... الإعدادية الثانوية بنين" style="text-align:right">
+  <p class="muted">الجدول فيه كل الأعضاء اللي ليهم نتائج، وكل مجال في عمود، والمجموع، والوقت الكلي اللي قضاه في الامتحانات، وعدد الأوسمة. الترتيب حسب المجموع.</p>
+  <button class="btn" id="dlimg">تحميل الجدول صورة JPG</button>
+  <button class="btn sec" id="dlpr">طباعة أو حفظ PDF</button>
+  <div class="muted" id="exm"></div></div>`;
+  const inp=$("#sc");inp.oninput=()=>{db.settings.school=inp.value;DB.save(db)};
+  $("#dlimg").onclick=()=>{try{gradesImage();$("#exm").textContent="الملف نزل في التنزيلات"}catch(e){$("#exm").textContent="مش قادر أعمل الملف"}};
+  $("#dlpr").onclick=()=>gradesPrint();
+}
 // ---------- boot ----------
 try{const s=JSON.parse(localStorage.getItem(SKEY));if(s&&(s.president||CODE_HASHES.includes(s.hash))){me=s;if(!me.president&&!db.users[me.id])db.users[me.id]={name:"",attempts:[],medals:[]}}}catch(e){}
 applyPrefs();if(!me)login();else if(!resumeIfAny())afterLogin();
