@@ -139,7 +139,7 @@ function finish(){
   active=null;localStorage.removeItem(AKEY);setNav("result");result(rec);
   (async()=>{let ok=0;try{ok=await autoSend(user())}catch(e){}
     const el=document.getElementById("snt");
-    if(el)el.textContent=ok?"تم إرسال نتيجتك للرئيس ✅":"النتيجة محفوظة على تليفونك، وهتتبعت لوحدها أول ما تفتح الموقع (النت مش متاح دلوقتي)";
+    if(el)el.textContent=ok?"تم إرسال نتيجتك للرئيس":"النتيجة محفوظة على تليفونك، وهتتبعت لوحدها أول ما تفتح الموقع (النت مش متاح دلوقتي)";
   })();
 }
 function mcqOf(a){return a.mcqOv?a.mcqOv.filter(Boolean).length:a.mcq}
