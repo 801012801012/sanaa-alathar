@@ -1,5 +1,7 @@
 (function(){
 const $=s=>document.querySelector(s), app=$("#app"), nav=$("#nav");
+const MAINT="هناك صيانة: الموقع بيتحدث دلوقتي، استنى شوية وجرب تاني — كل حاجة هترجع طبيعية.";
+function maintBanner(){if(!MAINT)return;const d=document.createElement("div");d.id="maint";d.style.cssText="position:fixed;left:0;right:0;top:0;z-index:9999;background:#facc15;color:#111;padding:12px 14px;font-size:15px;font-weight:700;line-height:1.5;text-align:center;box-shadow:0 2px 10px #0003;font-family:Cairo,Tahoma,Arial";d.textContent=MAINT;document.body.appendChild(d);document.body.style.paddingTop="54px"}
 const EXAMS=28, QN=15, MCQN=10, ESSN=5, ESS_PTS=2, EXAM_SECONDS=25*60, TOTAL=MCQN+ESSN*ESS_PTS;
 const SETTINGS_DEFAULT={announce:"يوم الأحد 6 ديسمبر",published:false};
 const F=id=>FIELDS.find(f=>f.id===id);
@@ -639,6 +641,6 @@ function dExport(el){
 }
 // ---------- boot ----------
 try{const s=JSON.parse(localStorage.getItem(SKEY));if(s&&(s.president||CODE_HASHES.includes(s.hash))){me=s;if(!me.president&&!db.users[me.id])db.users[me.id]={name:"",attempts:[],medals:[]}}}catch(e){}
-applyPrefs();if(!me)login();else if(!resumeIfAny())afterLogin();
+applyPrefs();maintBanner();if(!me)login();else if(!resumeIfAny())afterLogin();
 setTimeout(async()=>{try{if(me&&!me.president){await autoSend(user());await autoSync(user())}}catch(e){}},900);
 })();
