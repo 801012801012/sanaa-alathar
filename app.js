@@ -21,7 +21,7 @@ const DB={
   load(){try{return JSON.parse(localStorage.getItem(KEY))||{users:{}}}catch(e){return {users:{}}}},
   save(d){localStorage.setItem(KEY,JSON.stringify(d))}
 };
-let db=DB.load(), me=null;db.content=db.content||{sections:[{id:"rules",title:"لوائح المبادرة",items:[{t:"لائحة الاختبارات",b:"لكل عضو امتحان واحد في كل مجال. الخروج من صفحة الاختبار يُعد محاولة غش ويُستبدل الامتحان. تُصحَّح الأسئلة المقالية بمعرفة رئيس المبادرة."}]},{id:"news",title:"الأخبار",items:[{t:"إطلاق موقع الاختبارات",b:"تم إطلاق موقع مبادرة صناع الأثر للاختبارات الإلكترونية."}]},{id:"about",title:"عن المبادرة",items:[{t:"مبادرة صناع الأثر",b:"رئيس المبادرة: محمد إبراهيم عبدالخالق."}]}]};// migrate stored content that still carries the previous president name
+let db=DB.load(), me=null, MCODE=null;db.content=db.content||{sections:[{id:"rules",title:"لوائح المبادرة",items:[{t:"لائحة الاختبارات",b:"لكل عضو امتحان واحد في كل مجال. الخروج من صفحة الاختبار يُعد محاولة غش ويُستبدل الامتحان. تُصحَّح الأسئلة المقالية بمعرفة رئيس المبادرة."}]},{id:"news",title:"الأخبار",items:[{t:"إطلاق موقع الاختبارات",b:"تم إطلاق موقع مبادرة صناع الأثر للاختبارات الإلكترونية."}]},{id:"about",title:"عن المبادرة",items:[{t:"مبادرة صناع الأثر",b:"رئيس المبادرة: محمد إبراهيم عبدالخالق."}]}]};// migrate stored content that still carries the previous president name
 (function(){try{const P="محمد إبراهيم عبدالخالق",OLD="محمد ربيع عبد الخالق";let ch=false;(db.content.sections||[]).forEach(x=>(x.items||[]).forEach(i=>{["t","b"].forEach(k=>{if(typeof i[k]==="string"&&i[k].indexOf(OLD)>=0){i[k]=i[k].split(OLD).join(P);ch=true}})}));if(ch)DB.save(db)}catch(e){}})();
 db.qedit=db.qedit||{};db.settings=Object.assign({},SETTINGS_DEFAULT,db.settings||{}); // me={id,hash,president}
 function user(){return db.users[me.id]}
@@ -79,7 +79,7 @@ function login(){
     if(h===PRESIDENT_HASH){me={id:"president",hash:h,president:true};PRES_CODE=c}
     else if(h===ADMIN_HASH){me={id:"admin",hash:h,president:true,admin:true};PRES_CODE=c}
     else if(h===QA_HASH){me={id:"qa-demo",hash:h,president:false,qa:true}}
-    else if(CODE_HASHES.includes(h)){me={id:h.slice(0,16),hash:h,president:false}}
+    else if(CODE_HASHES.includes(h)){me={id:h.slice(0,16),hash:h,president:false};MCODE=c}
     else{$("#err").textContent="الكود غير صحيح";return}
     try{if(me.president){await initPresKeys();try{MRAW=await codeRawKey(c);MKEY=await aesKey(MRAW);localStorage.setItem(KEYSTORE,b64e(MRAW))}catch(e){}}else if(!me.qa){await initMemberKey(c)}}catch(e){}
     localStorage.setItem(SKEY,JSON.stringify(me));
@@ -1303,9 +1303,16 @@ function dExport(el){
   $("#dlpr").onclick=()=>gradesPrint();
 }
 // ---------- cloud (Supabase shared database) ----------
-const SUPA_URL="__SUPA_URL__", SUPA_KEY="__SUPA_KEY__";
+const SUPA_URL="https://krqhpqbhhmjalzryfhva.supabase.co", SUPA_KEY="sb_publishable_-UVPiMl-iJkPgH-r9JEw8Q_UW6is-vO";
 const cloudOn=()=>!(me&&me.qa)&&/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(SUPA_URL)&&SUPA_KEY.length>40;
 function sbH(ex){return Object.assign({apikey:SUPA_KEY,Authorization:"Bearer "+SUPA_KEY,"Content-Type":"application/json"},ex||{})}
+async function sbRpc(fn,args){
+  if(!cloudOn()||!MCODE)throw new Error("no code");
+  const r=await fetch(SUPA_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:sbH(),body:JSON.stringify(args||{})});
+  const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+  if(!r.ok){const e=new Error((j&&j.message)||("rpc "+r.status));e.status=r.status;throw e}
+  return j;
+}
 async function sbReq(method,path,body,pref){
   if(me&&me.qa)return {ok:true,status:200,json:async()=>[],text:async()=>""};
   const r=await fetch(SUPA_URL+"/rest/v1/"+path,{method,headers:sbH(pref?{Prefer:pref}:{}),body:body?JSON.stringify(body):undefined});
@@ -1331,6 +1338,32 @@ function rowAttempt(row){return {field:row.field,exam:row.exam||1,mcq:row.mcq||0
 const gQ=async p=>{try{return await sbGet(p)}catch(e){return null}};
 async function cloudPull(){
   if(!cloudOn())return 0;
+  if(me&&!me.president&&!me.qa){
+    if(!MCODE)return 0;
+    const stt=await sbRpc("member_state",{p_code:MCODE});
+    const U=user();let n=0;
+    if(U&&stt){
+      if(stt.name&&!U.name)U.name=stt.name;
+      (stt.attempts||[]).forEach(row=>{
+        const ex=U.attempts.find(a=>a.field===row.field);
+        const graded=(row.override!=null)?Number(row.override):((row.essay!=null)?(Number(row.auto||0)+Number(row.essay||0)):null);
+        if(ex){ex.cloud=true;ex.sent=true;if(graded!=null)ex.graded=graded;if(row.status)ex.status=row.status}
+        else{U.attempts.push({field:row.field,exam:row.exam_no||1,mcq:Number(row.auto||0)||0,graded:graded,time:0,cheats:0,ts:row.at?Date.parse(row.at):Date.now(),cloud:true,sent:true,status:row.status})}
+        n++;
+      });
+      (stt.medals||[]).forEach(m=>{if(!U.medals.some(x=>x.type===m.type&&x.ts===m.at))U.medals.push({type:m.type,field:m.field||"",ts:m.at})});
+      for(const a of [...(U.attempts||[])]){
+        if(a.cloud)continue;
+        const ok=await cloudPushAttempt(a,U);
+        if(ok){const i=U.attempts.indexOf(a);if(i>=0)U.attempts.splice(i,1)}
+      }
+    }
+    try{const bd=await sbRpc("member_board",{p_code:MCODE,p_field:"general"});
+      if(bd){db.settings.published=!!bd.published;
+        if(bd.published&&Array.isArray(bd.rows))db.pubres=bd.rows.map(r=>({n:r.name,s:Number(r.score||0),t:0,m:Number(r.medals||0)}));}
+    }catch(e){}
+    db.cloudAt=Date.now();DB.save(db);return n;
+  }
   const [ats,mds,st,mem,rv,rs]=await Promise.all([
     gQ("attempts?select=*&order=ts.asc&limit=3000"),
     gQ("medals?select=*&limit=3000"),
@@ -1360,8 +1393,10 @@ async function cloudPull(){
   return n;
 }
 function rowFor(a,u){return {member_key:me.id,member_name:(u&&u.name)||"",field:a.field,exam:a.exam||1,mcq:mcqOf(a)||0,graded:a.graded||null,mcq_ov:a.mcqOv||null,time:a.time||0,cheats:a.cheats||0,ts:a.ts||Date.now(),qs:a.qs||null,ans:a.ans||null,partial:!!a.partial,missing:a.missing||null,parts:a.parts||null}}
-async function cloudPushAttempt(a,u){if(!cloudOn())return false;try{await sbUp("attempts",[rowFor(a,u||user())],"member_key,field");a.cloud=true;DB.save(db);return true}catch(e){return false}}
-async function cloudPushMember(u){if(!cloudOn()||!u||!u.name)return false;try{await sbUp("members",[{key:me.id,name:u.name}],"key");return true}catch(e){return false}}
+async function cloudPushAttempt(a,u){if(!cloudOn()||!MCODE||!a)return false;
+  try{await sbRpc("member_submit",{p_code:MCODE,p_field:a.field,p_exam_no:a.exam||1,p_auto:a.mcq||0});a.cloud=true;DB.save(db);return true}
+  catch(e){if(e&&(e.status===409||/already submitted/i.test(e.message||""))){a.cloud=true;DB.save(db);return true}return false}}
+async function cloudPushMember(u){if(!cloudOn()||!MCODE||!u||!u.name)return false;try{await sbRpc("member_signup",{p_code:MCODE,p_name:u.name});return true}catch(e){return false}}
 async function cloudPushMedal(mk,u,m){if(!cloudOn()||!mk)return false;try{await sbUp("medals",[{member_key:mk,member_name:(u&&u.name)||"",type:m.type,field:m.field||"",ts:m.ts}],"member_key,type,ts");return true}catch(e){return false}}
 async function cloudRevokeMedal(mk,type,ts){if(!cloudOn()||!mk)return false;try{await sbDel("medals?member_key=eq."+enc(mk)+"&type=eq."+enc(type)+"&ts=eq."+ts);await sbUp("medal_revokes",[{member_key:mk,type,ts}],"member_key,type,ts");return true}catch(e){return false}}
 async function cloudResetAttempt(mk,field,ts){if(!cloudOn()||!mk)return false;try{await sbDel("attempts?member_key=eq."+enc(mk)+"&field=eq."+enc(field));await sbUp("attempt_resets",[{member_key:mk,field,ts:ts||Date.now()}],"member_key,field");return true}catch(e){return false}}
