@@ -1531,6 +1531,45 @@ function rowFor(a,u){return {member_key:me.id,member_name:(u&&u.name)||"",field:
 async function cloudPushAttempt(a,u){if(!cloudOn()||!MCODE||!a)return false;
   try{await sbRpc("member_submit",{p_code:MCODE,p_field:a.field,p_exam_no:a.exam||1,p_auto:a.mcq||0,p_paper:{qs:a.qs||[],ans:a.ans||[],mcq:a.mcq||0,time:a.time||0,cheats:a.cheats||0}});a.cloud=true;DB.save(db);return true}
   catch(e){if(e&&(e.status===409||/already submitted/i.test(e.message||""))){a.cloud=true;DB.save(db);return true}return false}}
+async function rpcAnon(fn,args){
+  if(!cloudOn())return null;
+  const r=await fetch(SUPA_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:sbH(),body:JSON.stringify(args||{})});
+  const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+  if(!r.ok)throw new Error((j&&j.message)||("rpc "+r.status));
+  return j;
+}
+async function seenMember(){
+  if(!me||me.president||me.qa||curPage==="exam")return false;
+  try{await rpcAnon("member_seen",{p_key:me.hash})}catch(e){}
+  try{oldBanner()}catch(e){}
+  return true;
+}
+function pendingLocalAttempts(){
+  const u=db.users&&db.users[me.id];
+  return ((u&&u.attempts)||[]).filter(a=>!a.cloud&&!a.old);
+}
+function oldBanner(){
+  if(!me||me.president||me.qa||curPage==="exam")return;
+  if(localStorage.getItem("sanaa_old_up_done")==="1")return;
+  if(!pendingLocalAttempts().length)return;
+  if(document.getElementById("oldb"))return;
+  const d=document.createElement("div");d.id="oldb";
+  d.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:99998;background:#0f172a;color:#fff;padding:12px 14px;font:15px/1.8 system-ui;border-top:3px solid #38bdf8;box-shadow:0 -6px 18px rgba(0,0,0,.25)";
+  d.innerHTML='<div>عندك نتايج قديمة على التليفون ده ولسه متسجلتش على السيرفر. اكتب الكود بتاعك مرة واحدة بس وهنرفعها.</div><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><input id="oldc" dir="ltr" placeholder="الكود" autocomplete="off" style="flex:1;min-width:140px;padding:10px;border-radius:8px;border:1px solid #475569;font-size:16px"><button id="oldgo" class="btn sm">ارفع نتايجي</button></div><div id="oldm" style="margin-top:6px;font-size:13px;color:#cbd5e1"></div>';
+  document.body.appendChild(d);
+  document.getElementById("oldgo").onclick=async()=>{
+    const c=(document.getElementById("oldc").value||"").trim();if(!c)return;
+    const m=document.getElementById("oldm");
+    const h=await sha(c);
+    if(h!==me.hash){m.textContent="الكود ده مش الكود اللي مسجل بيه على التليفون";return}
+    MCODE=c;m.textContent="جاري الرفع...";
+    let n=0;for(const a of pendingLocalAttempts()){try{if(await cloudPushAttempt(a,db.users[me.id]))n++}catch(e){}}
+    try{await touchMember(c)}catch(e){}
+    localStorage.setItem("sanaa_old_up_done","1");
+    if(n){m.textContent="تم رفع "+n+" نتيجة، وشكراً";setTimeout(()=>{const x=document.getElementById("oldb");if(x)x.remove()},2000)}
+    else{m.textContent="مفيش حاجة جديدة اتلقت على التليفون ده"}
+  };
+}
 async function touchMember(c){
   if(!cloudOn()||!c)return false;
   try{
@@ -1575,6 +1614,7 @@ try{const s=JSON.parse(localStorage.getItem(SKEY));
   else if(memOk){me=s;if(me.qa)me={id:"qa-demo",hash:s.hash,qa:true};if(!db.users[me.id])db.users[me.id]={name:"",attempts:[],medals:[]}}
   else localStorage.removeItem(SKEY)}catch(e){}
 applyPrefs();maintBanner();
+if(me&&!me.president&&!me.qa)setTimeout(function(){try{seenMember()}catch(e){}},1600);
 if(!me)login();
 else if(!resumeIfAny()){
   if(me.president||me.qa||!cloudOn())afterLogin();
