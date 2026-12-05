@@ -1,6 +1,6 @@
 (function(){
 const $=s=>document.querySelector(s), app=$("#app"), nav=$("#nav");
-const MAINT="";
+const MAINT="الموقع تحت الصيانة مؤقتاً\nبنعمل تحديث جذري للموقع، وهنرجع أقوى وأسرع\nمبادرة صناع الأثر · رئيس المبادرة: محمد إبراهيم عبدالخالق\nشكراً لصبركم";
 function ownerPass(){try{const q=new URLSearchParams(location.search);
   if(q.get("owner")==="1"){localStorage.setItem("sanaa_owner_pass","1");return true}
   if(q.get("owner")==="0"){localStorage.removeItem("sanaa_owner_pass");return false}
