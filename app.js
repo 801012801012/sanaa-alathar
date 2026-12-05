@@ -341,14 +341,19 @@ function dResServer(el){
         extra.map((p,pi)=>{
           const qs=(p.paper&&p.paper.qs)||[],ans=(p.paper&&p.paper.ans)||[];
           const tot=(p.override!=null)?Number(p.override):(Number(p.auto||0)+Number(p.essay||0));
-          return `<div class="card"><div class="row"><b>${esc(p.name||("عضو "+String(p.member||"").slice(0,6)))}</b><span>${p.status==="graded"?sfmt(tot)+"/"+TOTAL:"لم يُصحح"}</span></div>`+
+          return `<div class="card"><div class="row"><b>${esc(p.name||("عضو "+String(p.member||"").slice(0,6)))}</b><span>${p.status==="graded"?sfmt(tot)+"/"+TOTAL:"لم يُصحح"}</span></div>`+(p.name?"":'<div class="muted">الاسم لسه ما وصلش — هيتسجل أول ما العضو يدخل</div>')+
             qs.map((q,i)=>q.essay?`<div class="q" style="font-size:15px;margin-top:8px">${esc(q.q)}</div><div class="opt" style="white-space:pre-wrap">${esc(ans[i]||"لا يوجد إجابة")}</div><label>الدرجة من ${ESS_PTS}</label><select data-sg="${pi}|${i}">${[0,0.5,1,1.5,2].map(n=>`<option value="${n}" ${p.status==="graded"&&Number((p.paper&&p.paper.graded&&p.paper.graded[i])||0)===n?"selected":""}>${n}</option>`).join("")}</select>`:"").join("")+
             `<button class="btn sm" data-ssv="${pi}">حفظ التصحيح</button></div>`}).join("");
       box.querySelectorAll("[data-ssv]").forEach(btn=>btn.onclick=async()=>{
         const pi=+btn.dataset.ssv,p=extra[pi],qs=(p.paper&&p.paper.qs)||[];
-        let essay=0;
-        box.querySelectorAll(`[data-sg^="${pi}|"]`).forEach(x=>{if(qs[+x.dataset.sg.split("|")[1]]&&qs[+x.dataset.sg.split("|")[1]].essay)essay+=Number(x.value||0)});
-        const ok=await presWrite("التصحيح محصلش","admin_grade_attempt",{p_code:PRES_CODE,p_member:p.member,p_field:p.field,p_essay:essay});
+        let essay=0;const marks=new Array(qs.length).fill(null);
+        box.querySelectorAll(`[data-sg^="${pi}|"]`).forEach(x=>{const i=+x.dataset.sg.split("|")[1];if(qs[i]&&qs[i].essay){const v=Number(x.value||0);marks[i]=v;essay+=v}});
+        const hasMarks=!!(p.paper&&p.paper.graded);
+        let pm=marks;
+        if(p.status==="graded"&&!hasMarks){essay=Number(p.essay||0);pm=null}
+        const args={p_code:PRES_CODE,p_member:p.member,p_field:p.field,p_essay:essay};
+        if(pm)args.p_marks=pm;
+        const ok=await presWrite("التصحيح محصلش","admin_grade_attempt",args);
         if(ok){toast("اتحفظ على السيرفر");dash()}
       });
     }catch(e){box.innerHTML='<div class="card"><h3>أوراق السيرفر</h3><p class="muted">تعذر التحميل: '+esc(e.message)+'</p></div>'}})();
@@ -397,7 +402,7 @@ function dMem(el){
     const fname=f=>{try{return F(f).name}catch(e){return f||""}};
     el.innerHTML=`<div class="card"><h3>الأعضاء (${rows.length})</h3><p class="muted">القائمة من السيرفر</p></div>`+
       rows.map(m=>`<div class="card"><div class="row"><b>${esc(m.name||"بدون اسم")}</b><span>${esc(m.grade_text||"—")}</span></div>
-        <div class="muted">${esc(fname(m.field))}${m.banned?" · محظور":""}</div>
+        <div class="muted">${esc(fname(m.field))}${m.banned?" · محظور":""}${m.name?"":" · الاسم هيتسجل أول ما العضو يدخل"}</div>
         <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
           ${(m.grades||[]).map(g=>`<button class="btn sm red" data-rk="${esc(m.code)}" data-rf="${esc(g.field)}">إعادة ${esc(fname(g.field))}</button>`).join("")}
           <button class="btn sm sec" data-bn="${esc(m.code)}" data-bv="${m.banned?0:1}">${m.banned?"فك الحظر":"حظر"}</button>
