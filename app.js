@@ -1404,7 +1404,14 @@ async function openPresSession(c){
 }
 async function claimPresCode(c){
   // one-time: the server hashes what he typed and stores it, only while nothing is set
-  try{await fetch(SUPA_URL+"/rest/v1/rpc/admin_claim_code",{method:"POST",headers:sbH(),body:JSON.stringify({p_plain:c})})}catch(e){}
+  try{
+    const r=await fetch(SUPA_URL+"/rest/v1/rpc/admin_claim_code",{method:"POST",headers:sbH(),body:JSON.stringify({p_plain:c})});
+    const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+    if(r.ok){toast("تم تسجيل كود الرئيس على السيرفر");return true}
+    const msg=String((j&&j.message)||("rpc "+r.status));
+    if(msg.indexOf("already set")>=0){toast("كود الرئيس متسجل بالفعل على السيرفر");return true}
+    toast("كود الرئيس مش متسجل على السيرفر: "+msg);return false;
+  }catch(e){toast("مش قادر أسجل كود الرئيس — اتأكد من النت وجرب تاني");return false}
 }
 let MEMCODES={};
 async function presRpc(fn,args){
