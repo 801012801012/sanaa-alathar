@@ -96,12 +96,12 @@ function askKey(){
 function afterLogin(){
   if(me.president){
     go("menu");
-    (async()=>{try{await initPresKeys();await ensurePresPub();if(db.seenRst!=="v2m11"){db.relaySeen={};db.seenRst="v2m11";DB.save(db)}await syncNow()}catch(e){}})();
+    (async()=>{try{await initPresKeys();await ensurePresPub();if(db.seenRst!=="v2m12"){db.relaySeen={};db.seenRst="v2m12";DB.save(db)}await syncNow()}catch(e){}})();
     return;
   }
   if(!user().name)return askName();
-  go("menu");
-  (async()=>{try{await syncAndEscrow();const r=await syncNow();if(r&&(r.att||r.grade||r.medal||r.set))go("menu")}catch(e){}})();
+  go("menu");retakeNotice();
+  (async()=>{try{await syncAndEscrow();const r=await syncNow();if(r&&(r.att||r.grade||r.medal||r.set))go("menu");retakeNotice()}catch(e){}})();
 }
 function askName(){
   setNav();
@@ -128,6 +128,7 @@ function section(id){
 function home(){
   const u=user();
   app.innerHTML=`<div class="card"><h2>أهلاً ${esc(u.name)} </h2><p class="muted">اختار مجالك وابدأ الاختبار. كل مجال له ${EXAMS} امتحان، وهتاخد امتحان واحد منهم (${MCQN} اختيار من متعدد + ${ESSN} مقالي). الخروج من الصفحة أثناء الاختبار يُعتبر غش.</p></div>
+  ${Object.keys(db.rst||{}).filter(f=>db.rst[f]&&!db.rst[f].done).map(f=>`<div class="card" style="border:2px solid #0b6b3a"><h3>تم إعادة الامتحان</h3><p class="muted">امتحان ${esc(F(f)?F(f).name:f)} اتفتح لك من جديد. لو دخلت المجال ده هتاخد امتحان مختلف عن اللي سلمته.</p></div>`).join("")}
   <div class="grid">${FIELDS.map((f,fi)=>{const done=u.attempts.find(a=>a.field===f.id);const ok=bankFor(f.id).ready;
    return `<button class="fld ${done?"done":""}" data-f="${f.id}"><span class="n">${String(fi+1).padStart(2,"0")}</span><span class="t">${f.name}</span><small>${done?"تم التسليم":ok?"ابدأ":"قريباً"}</small></button>`}).join("")}</div>`;
   app.querySelectorAll(".fld").forEach(b=>b.onclick=()=>startField(b.dataset.f));
@@ -136,9 +137,10 @@ function startField(fid){
   const u=user();
   if(u.attempts.find(a=>a.field===fid))return modal(`<h3>خلصت اختبار ${F(fid).name}</h3><p>مسموح بامتحان واحد في كل مجال.</p><button class="btn" onclick="closeModal()">تمام</button>`);
   if(!bankFor(fid).ready)return modal(`<h3>قريباً</h3><p>أسئلة ${F(fid).name} لسه بتتجهز.</p><button class="btn" onclick="closeModal()">تمام</button>`);
-  const used=[];const no=pickExam(fid,used);
-  modal(`<h3>${F(fid).icon} ${F(fid).name}</h3><p>هتاخد امتحان واحد من ${EXAMS} امتحان.<br>${MCQN} اختيار من متعدد + ${ESSN} أسئلة مقالية · ${EXAM_SECONDS/60} دقيقة.<br><b>تنبيه:</b> لو خرجت من الصفحة أو من المتصفح هيتحسب غش وهيتغير لك الامتحان.</p><button class="btn" id="st">ابدأ الآن</button><button class="btn sec" onclick="closeModal()">رجوع</button>`);
-  $("#st").onclick=()=>{closeModal();beginExam(fid,no,[no],0)};
+  const rt=(db.rst&&db.rst[fid])||null;
+  const used=(rt&&rt.prev)?[rt.prev-1]:[];const no=pickExam(fid,used);
+  modal(`<h3>${F(fid).icon} ${F(fid).name}</h3><p>هتاخد امتحان واحد من ${EXAMS} امتحان.<br>${MCQN} اختيار من متعدد + ${ESSN} أسئلة مقالية · ${EXAM_SECONDS/60} دقيقة.${(rt&&!rt.done)?"<br><b>امتحانك الجديد مختلف عن اللي سلمته قبل كده.</b>":""}<br><b>تنبيه:</b> لو خرجت من الصفحة أو من المتصفح هيتحسب غش وهيتغير لك الامتحان.</p><button class="btn" id="st">ابدأ الآن</button><button class="btn sec" onclick="closeModal()">رجوع</button>`);
+  $("#st").onclick=()=>{closeModal();beginExam(fid,no,[...used,no],0)};
 }
 function pickExam(fid,used){let n;do{n=Math.floor(Math.random()*EXAMS)}while(used.includes(n)&&used.length<EXAMS);return n}
 // ---------- exam ----------
@@ -163,7 +165,9 @@ function exam(){
 function finish(){
   clearInterval(timerId);const a=active;let mcq=0;a.qs.forEach((q,i)=>{if(!q.essay&&a.ans[i]===q.a)mcq++});
   const rec={field:a.fid,exam:a.no+1,mcq,graded:null,time:Math.round((Date.now()-a.started)/1000),cheats:a.cheats,ts:Date.now(),qs:a.qs,ans:a.qs.map((q,i)=>a.ans[i]===undefined?null:a.ans[i])};
-  user().attempts.push(rec);DB.save(db);
+  user().attempts.push(rec);
+  if(db.rst&&db.rst[rec.field]){db.rst[rec.field].done=true;db.rst[rec.field].notice=false}
+  DB.save(db);
   active=null;localStorage.removeItem(AKEY);setNav("result");result(rec);
   (async()=>{let ok=0;
     try{ok=await autoSend(user())}catch(e){}
@@ -249,11 +253,11 @@ function board(fid){
 // ---------- president ----------
 let dtab="res";
 function dash(){
-  if(me&&me.president){try{const mr=mergeOldGrades();if(mr.changed||mr.dups)setTimeout(()=>toast("تم دمج تصحيحاتك القديمة في النتائج"),400)}catch(e){}}
+  if(me&&me.president){try{const mr=mergeOldGrades();if(mr.changed||mr.dups)setTimeout(()=>toast("تم دمج تصحيحاتك القديمة في النتائج"),400)}catch(e){}try{pruneResets()}catch(e){}}
   const tabs=[["res","النتائج والتصحيح"],["rel","النتائج الواردة"],["imp","استيراد يدوي"],["mem","الأعضاء"],["q","الأسئلة"],["cnt","المحتوى"],["exp","تصدير الدرجات"],["set","الإعدادات والأوسمة"]];
   app.innerHTML=`<div class="card"><h2>${me.admin?"لوحة إدارة الموقع":"لوحة رئيس المبادرة"}</h2><div>${tabs.map(([k,t])=>`<button class="btn sm ${k===dtab?"":"sec"}" data-t="${k}">${t}</button>`).join(" ")}</div></div><div id="dbody"></div>`;
   app.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{dtab=b.dataset.t;dash()});
-  setTimeout(async()=>{let n=0;for(const uu of Object.values(db.users)){for(const md of (uu.medals||[])){if(md.sent)continue;try{await pushMedal(uu.name,md);n++}catch(e){}}}for(const uu of Object.values(db.users)){for(const at of (uu.attempts||[])){if(!at.graded||at.gsent)continue;try{if(await pushGrade(uu,at)){at.gsent=true;n++}}catch(e){}}}if(me&&me.president){try{await publishNames()}catch(e){}try{await pushPresState()}catch(e){}}for(const rv of (db.revoked||[])){if(rv.sent)continue;try{await pushRevoke(rv);n++}catch(e){}}if(n)DB.save(db)},1200);
+  setTimeout(async()=>{let n=0;for(const uu of Object.values(db.users)){for(const md of (uu.medals||[])){if(md.sent)continue;try{await pushMedal(uu.name,md);n++}catch(e){}}}for(const uu of Object.values(db.users)){for(const at of (uu.attempts||[])){if(!at.graded||at.gsent)continue;try{if(await pushGrade(uu,at)){at.gsent=true;n++}}catch(e){}}}if(me&&me.president){try{await publishNames()}catch(e){}try{await pushPresState()}catch(e){}}for(const rv of (db.revoked||[])){if(rv.sent)continue;try{await pushRevoke(rv);n++}catch(e){}}for(const rs of (db.resets||[])){if(rs.sent)continue;try{await pushReset(rs);rs.sent=true;n++}catch(e){}}if(n)DB.save(db)},1200);
   setTimeout(async()=>{if(!cloudOn())return;try{const n=await cloudPull();if(n)({res:dRes,rel:dRelay,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,exp:dExport,set:dSet})[dtab]($("#dbody"))}catch(e){}},700);
   ({res:dRes,rel:dRelay,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,exp:dExport,set:dSet})[dtab]($("#dbody"));
 }
@@ -287,7 +291,7 @@ function dRes(el){
 function dMem(el){
   const us=usersList();
   el.innerHTML=`<div class="card"><h3>الأعضاء (${us.length}/28)</h3>${us.length?us.map(([k,u])=>`<div class="card"><b>${esc(u.name)}</b><div class="muted">أوسمة: ${u.medals.length}</div>${u.attempts.length?u.attempts.map((a,ix)=>`<div class="row"><span>${F(a.field).name}</span><button class="btn sm red" data-rs="${k}|${ix}">إعادة الامتحان</button></div>`).join(""):'<span class="muted">لم يبدأ</span>'}</div>`).join(""):'<p class="muted">لا يوجد أعضاء بعد</p>'}</div>`;
-  el.querySelectorAll("[data-rs]").forEach(b=>b.onclick=()=>{if(!confirm("حذف المحاولة وإعادة إعطاء الامتحان للعضو؟"))return;const [k,ix]=b.dataset.rs.split("|");const at=db.users[k].attempts[+ix];cloudResetAttempt(memberKeyOf(k),at.field,at.ts);db.users[k].attempts.splice(+ix,1);DB.save(db);dash()});
+  el.querySelectorAll("[data-rs]").forEach(b=>b.onclick=async()=>{if(!confirm("حذف المحاولة وإعادة إعطاء الامتحان للعضو؟"))return;const [k,ix]=b.dataset.rs.split("|");const U=db.users[k];const at=U&&U.attempts?U.attempts[+ix]:null;if(!at)return;cloudResetAttempt(memberKeyOf(k),at.field,at.ts);U.attempts.splice(+ix,1);db.resets=db.resets||[];const rv={name:U.name,id:memberKeyOf(k)||idOfName(U.name)||null,field:at.field,exam:at.exam||null,ts:at.ts||0,at:Date.now(),sent:false};db.resets.push(rv);DB.save(db);toast("تم إعادة الامتحان");dash();try{await pushReset(rv);rv.sent=true;DB.save(db)}catch(e){}});
 }
 let qf="general";
 function dQ(el){
@@ -516,6 +520,7 @@ async function syncNow(){  const {msgs,logN}=await pullAll();
   }
   let res=await applyRecords(recs);
   if(res.set){db.relaySeen={};DB.save(db);const r2=await applyRecords(recs);["att","medal","grade","inbox"].forEach(k=>{if(r2[k])res[k]=(res[k]||0)+r2[k]})}
+  if(me&&me.president){try{pruneResets()}catch(e){}}
   try{const pn=await applyPst(recs);if(pn)res.grade=(res.grade||0)+pn;if(me&&me.president)await pushPresState()}catch(e){}
   res.logN=logN;res.total=msgs.length;
   return res;
@@ -542,15 +547,62 @@ function applyOwnAttempt(pay){
   if(pay&&pay.name&&!u.name){u.name=pay.name;db.relaySeen={}}
   u.attempts=u.attempts||[];
   const ex=u.attempts.find(a=>a.field===pay.field);
+  const rst0=(db.rst||{})[pay.field];if(rst0&&(pay.ts||0)<=(rst0.at||0))return;
   const rec={field:pay.field,exam:pay.exam,mcq:pay.mcq||0,mcqOv:pay.mcqOv||null,graded:pay.graded||null,time:pay.time||0,cheats:pay.cheats||0,ts:pay.ts,qs:pay.qs||null,ans:pay.ans||null,partial:!!pay.partial,missing:pay.missing||null,parts:pay.parts||null,sent:true,cloud:true};
   if(ex){const g=ex.graded||rec.graded;Object.assign(ex,rec);if(g)ex.graded=g}
   else u.attempts.push(rec);
 }
 function applyGrade(pay){
   const u=user();if(!u||!pay||!pay.field)return;
+  if(pay.t){const rstg=(db.rst||{})[pay.field];if(rstg&&(pay.t||0)<=(rstg.at||0))return}
   const at=(u.attempts||[]).find(a=>a.field===pay.field);if(!at)return;
   at.graded=pay.graded||null;if(pay.mcqOv)at.mcqOv=pay.mcqOv;if(typeof pay.mcq==="number")at.mcq=pay.mcq;
   toast("رئيس المبادرة صحح نتيجتك في "+F(pay.field).name);
+}
+function applyOwnResets(){
+  const u=user();if(!u||!u.attempts)return 0;
+  const rst=db.rst||{};let n=0;
+  Object.keys(rst).forEach(f=>{const r=rst[f]||{};const b=u.attempts.length;u.attempts=u.attempts.filter(a=>!(a.field===f&&(a.ts||0)<=(r.at||0)));n+=b-u.attempts.length});
+  if(n)DB.save(db);
+  return n;
+}
+function applyReset(pay){
+  if(!pay||!pay.f)return 0;
+  const at=pay.at||Date.now(),k=pay.f+"|"+at;
+  db.rstSeen=db.rstSeen||{};
+  if(db.rstSeen[k])return 0;
+  db.rstSeen[k]=1;
+  const cur=(db.rst||{})[pay.f];
+  if(cur&&(cur.at||0)>=at){DB.save(db);return 0}
+  db.rst=db.rst||{};
+  db.rst[pay.f]={at:at,prev:pay.x||null,notice:true,done:false};
+  DB.save(db);
+  return applyOwnResets();
+}
+function resetBlocks(field,ts){
+  const rs=db.resets||[];
+  for(const r of rs){if(r&&r.field===field&&(ts||0)<=(r.at||0))return true}
+  return false;
+}
+function pruneResets(){
+  let n=0;
+  (db.resets||[]).forEach(r=>{
+    if(!r||!r.field)return;
+    const id=r.id||idOfName(r.name);
+    const k=(db.keymap&&id&&db.keymap[id])||keyForName(r.name);
+    const U=k?db.users[k]:null;if(!U||!U.attempts)return;
+    const b=U.attempts.length;U.attempts=U.attempts.filter(a=>!(a.field===r.field&&(a.ts||0)<=(r.at||0)));n+=b-U.attempts.length;
+  });
+  if(n)DB.save(db);
+  return n;
+}
+function retakeNotice(){
+  if(!me||me.president||active||curPage==="exam")return;
+  const rst=db.rst||{};const fs=Object.keys(rst).filter(f=>rst[f]&&rst[f].notice);
+  if(!fs.length)return;
+  const names=fs.map(f=>(F(f)?F(f).name:f)).join(" و ");
+  modal(`<h3>تم إعادة الامتحان</h3><p>امتحان ${esc(names)} اتفتح لك من جديد. لو دخلت المجال ده هتاخد امتحان مختلف عن اللي سلمته.</p><button class="btn" id="rkn">تمام</button>`);
+  const b=$("#rkn");if(b)b.onclick=()=>{fs.forEach(f=>{if(db.rst[f])db.rst[f].notice=false});DB.save(db);closeModal()};
 }
 function applyMedal(pay){
   const u=user();if(!u||!pay)return;
@@ -571,6 +623,7 @@ function applyPubRes(pay){
 }
 function importV2Attempt(id,name,pay){
   if(!pay||!pay.field)return 0;
+  if(resetBlocks(pay.field,pay.ts))return 0;
   const k=keyForName(name||("عضو "+String(id).slice(0,4)));
   db.keymap=db.keymap||{};db.keymap[id]=k;
   const U=db.users[k]||(db.users[k]={name:name||"",attempts:[],medals:[],joined:Date.now()});
@@ -648,6 +701,7 @@ function mergeOldGrades(){
 }
 function importAttemptObj(name,a){
   if(!name||!a)return;
+  if(resetBlocks(a.field,a.ts))return;
   const k=keyForName(name);
   const U=db.users[k]||(db.users[k]={name,attempts:[],medals:[],joined:Date.now()});
   U.name=name;U.attempts=U.attempts||[];
@@ -747,10 +801,24 @@ async function applyRecords(recs){
         const pay=await aesDec(kb,{iv:p.iv,ct:p.ct});if(!pay)continue;
         applyPubRes(pay);res.set++;continue;
       }
+      if(p.k==="reset"){
+        if(!me||me.president||p.id!==me.id||!MKEY)continue;
+        const pay=await aesDec(MKEY,{iv:p.iv,ct:p.ct});if(!pay)continue;
+        applyReset(pay);res.set++;continue;
+      }
+      if(p.k==="rname"){
+        if(!me||me.president)continue;
+        const un=user();if(!un||!un.name)continue;
+        let nk2=null;try{nk2=await aesKey(await nameRawKey(un.name))}catch(e){nk2=null}
+        if(!nk2)continue;
+        const pay=await aesDec(nk2,{iv:p.iv,ct:p.ct});if(!pay)continue;
+        applyReset(pay);res.set++;continue;
+      }
       res.skip++;
     }catch(e){res.skip++}
   }
   if(me&&!me.president){Object.entries(db.users).forEach(([k,u])=>{if(k===me.id)return;(u.attempts||[]).forEach(a=>{delete a.qs;delete a.ans})})}
+  if(me&&!me.president)applyOwnResets();
   DB.save(db);
   return res;
 }
@@ -810,6 +878,14 @@ async function pushRevoke(rv){
   await postRecord({v:2,k:"medal",id,iv:env.iv,ct:env.ct});
   rv.sent=true;
 }
+async function pushReset(rv){
+  if(!rv||!rv.field)throw new Error("nofield");
+  let k=rv.id?await keyOfId(rv.id):null,byName=false;
+  if(!k){try{k=await aesKey(await nameRawKey(rv.name||""));byName=true}catch(e){k=null}}
+  if(!k)throw new Error("nokey");
+  const env=await aesEnc(k,{f:rv.field,x:rv.exam||null,ts:rv.ts||0,at:rv.at||Date.now()});
+  await postRecord({v:2,k:byName?"rname":"reset",id:rv.id||idOfName(rv.name||"")||"nm",iv:env.iv,ct:env.ct});
+}
 function pstPayload(){
   const g=[],md=[];
   Object.values(db.users).forEach(u=>{if(!u.name)return;(u.attempts||[]).forEach(a=>{if(a.graded)g.push({n:u.name,f:a.field,x:a.exam,ts:a.ts,gr:a.graded,ov:a.mcqOv||null,mq:a.mcq||0,g:a.gAt||0})});(u.medals||[]).forEach(m=>md.push({n:u.name,t:m.type,f:m.field||"",ts:m.ts}))});
@@ -860,7 +936,7 @@ async function pushGrade(u,a){
   let k=id?await keyOfId(id):null,nm=false;
   if(!k&&u&&u.name){try{k=await aesKey(await nameRawKey(u.name));nm=true}catch(e){k=null}}
   if(!k)return false;
-  const env=await aesEnc(k,{field:a.field,graded:a.graded||null,mcqOv:a.mcqOv||null,mcq:mcqOf(a)||0});
+  const env=await aesEnc(k,{field:a.field,graded:a.graded||null,mcqOv:a.mcqOv||null,mcq:mcqOf(a)||0,t:a.ts||0});
   await postRecord({v:2,k:nm?"gname":"grade",id:id||"nm",iv:env.iv,ct:env.ct});
   return true;
 }
@@ -1233,8 +1309,8 @@ setTimeout(async()=>{
     }catch(e){}
   }
   if(me&&me.president){try{await initPresKeys();try{await initMemberKey()}catch(e){}await ensurePresPub();await syncNow()}catch(e){}}
-  if(me&&!me.president){try{await initMemberKey();await syncAndEscrow();const r=await syncNow();if(r&&(r.att||r.medal||r.grade||r.set)&&["menu","home","board","profile"].includes(curPage))go(curPage)}catch(e){}}
+  if(me&&!me.president){try{await initMemberKey();await syncAndEscrow();const r=await syncNow();if(r&&(r.att||r.medal||r.grade||r.set)&&["menu","home","board","profile"].includes(curPage))go(curPage)}catch(e){}retakeNotice()}
   try{if(me&&!me.president){await autoSend(user());await autoSync(user())}}catch(e){}
 },900);
-setInterval(()=>{if(!me||document.hidden)return;if(me.president){syncNow().then(()=>ensurePresPub()).catch(()=>{})}else{syncAndEscrow().catch(()=>{})}},45000);
+setInterval(()=>{if(!me||document.hidden)return;if(me.president){syncNow().then(()=>ensurePresPub()).catch(()=>{})}else{syncAndEscrow().then(()=>retakeNotice()).catch(()=>{})}},45000);
 })();
