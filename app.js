@@ -216,17 +216,19 @@ function profile(){
   const sb=$("#sendres");if(sb)sb.onclick=()=>sendResults(u);
 }
 // ---------- settings ----------
-function applyPrefs(){const p=JSON.parse(localStorage.getItem("sanaa_prefs")||"{}");document.documentElement.style.fontSize=p.big?"18px":"16px"}
+function themeNow(){const p=JSON.parse(localStorage.getItem("sanaa_prefs")||"{}");if(p.theme==="dark"||p.theme==="light")return p.theme;try{return matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch(e){return "light"}}
+function applyPrefs(){const p=JSON.parse(localStorage.getItem("sanaa_prefs")||"{}");document.documentElement.style.fontSize=p.big?"18px":"16px";try{document.documentElement.setAttribute("data-theme",themeNow())}catch(e){}}
 function settings(){
   const p=JSON.parse(localStorage.getItem("sanaa_prefs")||"{}");
   const nm=me.president?(me.admin?"مدير الموقع":"رئيس المبادرة: محمد إبراهيم عبدالخالق"):user().name;
   app.innerHTML=`<div class="card"><h2>الإعدادات</h2><div class="row"><div><b>${esc(nm)}</b><div class="muted">${me.president?"حساب إداري":"حساب عضو"}</div></div></div></div>
   ${me.president?"":`<div class="card"><h3>الاسم الثلاثي</h3><input id="sn" value="${esc(user().name)}" style="text-align:right"><div class="err" id="se"></div><button class="btn sm" id="ssn">حفظ الاسم</button></div>`}
-  <div class="card"><h3>العرض</h3><label class="row"><span>تكبير الخط</span><input type="checkbox" id="bg" style="width:28px;height:28px" ${p.big?"checked":""}></label></div>
+  <div class="card"><h3>العرض</h3><label class="row"><span>الوضع الليلي</span><input type="checkbox" id="th" style="width:28px;height:28px" ${themeNow()==="dark"?"checked":""}></label><label class="row" style="margin-top:10px"><span>تكبير الخط</span><input type="checkbox" id="bg" style="width:28px;height:28px" ${p.big?"checked":""}></label></div>
   <div class="card"><h3>عن الموقع</h3><p class="muted">مبادرة صناع الأثر · منصة الاختبارات الإلكترونية<br>رئيس المبادرة: محمد إبراهيم عبدالخالق<br>الإصدار ${esc(APPVER||"1.0")}</p></div>
   ${verCard()}
   <button class="btn" id="lo">تسجيل الخروج</button>`;
-  $("#bg").onchange=e=>{localStorage.setItem("sanaa_prefs",JSON.stringify({big:e.target.checked}));applyPrefs()};
+  $("#bg").onchange=e=>{const q=JSON.parse(localStorage.getItem("sanaa_prefs")||"{}");q.big=e.target.checked;localStorage.setItem("sanaa_prefs",JSON.stringify(q));applyPrefs()};
+  $("#th").onchange=e=>{const q=JSON.parse(localStorage.getItem("sanaa_prefs")||"{}");q.theme=e.target.checked?"dark":"light";localStorage.setItem("sanaa_prefs",JSON.stringify(q));applyPrefs()};
   const sv=$("#ssn");if(sv)sv.onclick=async()=>{const v=$("#sn").value.trim();if(v.split(/\s+/).filter(Boolean).length<3){$("#se").textContent="اكتب الاسم الثلاثي الحقيقي";return}user().name=v;DB.save(db);adoptNameEntry(v);const ok=await cloudPushMember(user());$("#se").textContent=ok?"تم الحفظ":"اتحفظ على التليفون، وهيترفع للسحابة أول ما النت يرجع"};
   $("#lo").onclick=()=>{if(confirm("تسجيل الخروج؟"))logout()};
   wireVer();
