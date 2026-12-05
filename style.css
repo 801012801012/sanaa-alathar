@@ -92,3 +92,4 @@ img{max-width:100%;height:auto}
   main{padding:22px 20px}
   .grid{grid-template-columns:repeat(3,1fr)}
 }
+.opt.sel{box-shadow:inset 0 0 0 3px #111}
