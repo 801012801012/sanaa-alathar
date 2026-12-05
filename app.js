@@ -76,8 +76,8 @@ function login(){
   $("#go").onclick=async()=>{
     const c=$("#code").value.trim();if(!c)return;
     const h=await sha(c);
-    if(h===PRESIDENT_HASH){me={id:"president",hash:h,president:true};PRES_CODE=c}
-    else if(h===ADMIN_HASH){me={id:"admin",hash:h,president:true,admin:true};PRES_CODE=c}
+    if(h===PRESIDENT_HASH){me={id:"president",hash:h,president:true};PRES_CODE=c;claimPresCode(c)}
+    else if(h===ADMIN_HASH){me={id:"admin",hash:h,president:true,admin:true};PRES_CODE=c;claimPresCode(c)}
     else if(h===QA_HASH){me={id:"qa-demo",hash:h,president:false,qa:true}}
     else if(CODE_HASHES.includes(h)){me={id:h.slice(0,16),hash:h,president:false};MCODE=c}
     else{$("#err").textContent="الكود غير صحيح";return}
@@ -1307,6 +1307,10 @@ function dExport(el){
 const SUPA_URL="https://krqhpqbhhmjalzryfhva.supabase.co", SUPA_KEY="sb_publishable_-UVPiMl-iJkPgH-r9JEw8Q_UW6is-vO";
 const cloudOn=()=>!(me&&me.qa)&&/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(SUPA_URL)&&SUPA_KEY.length>40;
 function sbH(ex){return Object.assign({apikey:SUPA_KEY,Authorization:"Bearer "+SUPA_KEY,"Content-Type":"application/json"},ex||{})}
+async function claimPresCode(c){
+  // one-time: the server hashes what he typed and stores it, only while nothing is set
+  try{await fetch(SUPA_URL+"/rest/v1/rpc/admin_claim_code",{method:"POST",headers:sbH(),body:JSON.stringify({p_plain:c})})}catch(e){}
+}
 async function sbRpc(fn,args){
   if(!cloudOn()||!MCODE)throw new Error("no code");
   const r=await fetch(SUPA_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:sbH(),body:JSON.stringify(args||{})});
