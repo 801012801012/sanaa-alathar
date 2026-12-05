@@ -70,7 +70,7 @@ function logout(){if(active)return;localStorage.removeItem(SKEY);me=null;go("log
 // ---------- login ----------
 function login(){
   setNav();
-  app.innerHTML=`<div class="card hero"><h1>صناع الأثر</h1><p class="muted">تسجيل الدخول إلى منصة الاختبارات<br>أدخل الكود الخاص بك</p>
+  app.innerHTML=`<div class="card hero"><h1>صناع الأثر</h1><p class="muted">تسجيل الدخول إلى منصة الاختبارات<br>أدخل الكود الخاص بك</p><p class="muted" style="margin-top:-2px">الكود هو نفسه اللي استلمته من رئيس المبادرة.<br>مفيش تسجيل جديد ومفيش إيميل — اكتب الكود وادخل.</p>
   <label class="muted" for="code" style="display:block;margin-top:8px">الكود الخاص بك</label>
   <input id="code" dir="ltr" maxlength="12" placeholder="الكود" autocomplete="off" aria-label="الكود الخاص بك"><div class="err" id="err"></div>
   <button class="btn" id="go">تسجيل الدخول</button></div>
