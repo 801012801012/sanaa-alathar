@@ -2,12 +2,12 @@
 :root[data-theme="dark"]{--bg:#0b0b0c;--card:#161618;--ink:#f2f2f4;--mut:#a2a2aa;--line:#2b2b30;--sh:0 1px 2px #00000060,0 10px 30px -12px #00000080;--input:#101013;--soft:#202025;--card2:#1c1c20;--head:#0b0b0ccc;--hair:#ffffff14;--hero-bg:#1c1c21;--btn-bg:#f2f2f4;--btn-ink:#0b0b0c;--ring:#ffffff22}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{scroll-behavior:smooth}
-body{margin:0;font-family:"IBM Plex Sans Arabic","Cairo","Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;display:flex;flex-direction:column;padding-bottom:96px;-webkit-font-smoothing:antialiased}
+body{margin:0;font-family:"IBM Plex Sans Arabic","Cairo","Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;display:flex;flex-direction:column;padding-bottom:24px;-webkit-font-smoothing:antialiased}
 header{position:sticky;top:0;z-index:5;padding:14px 16px;background:var(--head);backdrop-filter:saturate(1.6) blur(18px);-webkit-backdrop-filter:saturate(1.6) blur(18px);border-bottom:1px solid var(--hair)}
 .brand{display:flex;align-items:center;gap:12px;max-width:900px;margin:0 auto}
 .logo{width:42px;height:42px;border-radius:14px;background:var(--btn-bg);color:var(--btn-ink);display:grid;place-items:center;font-weight:700;font-size:20px}
 .brand b{font-size:19px;font-weight:700;display:block;letter-spacing:-.2px}.brand small{font-size:12px;color:var(--mut)}
-nav{position:fixed;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:9;display:flex;gap:4px;padding:6px;background:#0b0b0cf0;border-radius:999px;box-shadow:0 18px 40px -10px #000a;backdrop-filter:blur(14px);max-width:calc(100% - 24px)}
+nav{position:static;z-index:9;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:6px;margin:12px auto 0;background:#0b0b0cf0;border-radius:22px;max-width:900px;width:100%}
 nav:empty{display:none}
 nav button{background:transparent;color:#d8d8dc;border:0;padding:11px 16px;font:inherit;font-size:13.5px;font-weight:500;border-radius:999px;white-space:nowrap;transition:.2s}
 nav button.on{background:#fff;color:#000;font-weight:600}
