@@ -1,7 +1,11 @@
 (function(){
 const $=s=>document.querySelector(s), app=$("#app"), nav=$("#nav");
 const MAINT="الموقع تحت الصيانة مؤقتاً\nبنعمل تحديث جذري للموقع، وهنرجع أقوى وأسرع\nمبادرة صناع الأثر · رئيس المبادرة: محمد إبراهيم عبدالخالق\nشكراً لصبركم";
-function maintBanner(){if(!MAINT)return;const d=document.createElement("div");d.id="maint";d.style.cssText="position:fixed;inset:0;z-index:2147483000;background:#facc15;color:#111;display:flex;align-items:center;justify-content:center;padding:26px;text-align:center;font-size:22px;font-weight:800;line-height:1.9;overflow:auto;box-shadow:inset 0 0 0 8px #eab308;white-space:pre-line";d.textContent=MAINT;["click","touchstart","touchend","mousedown","touchmove","wheel","keydown","contextmenu"].forEach(t=>d.addEventListener(t,e=>{e.stopPropagation();e.preventDefault()},{capture:true,passive:false}));document.body.appendChild(d);document.documentElement.style.overflow="hidden";document.body.style.overflow="hidden";const stop=e=>{e.stopPropagation();e.preventDefault()};["keydown","keypress","wheel","touchmove","scroll"].forEach(t=>document.addEventListener(t,stop,{capture:true,passive:false}));if(document.activeElement&&document.activeElement.blur)document.activeElement.blur()}
+function ownerPass(){try{const q=new URLSearchParams(location.search);
+  if(q.get("owner")==="1"){localStorage.setItem("sanaa_owner_pass","1");return true}
+  if(q.get("owner")==="0"){localStorage.removeItem("sanaa_owner_pass");return false}
+  return localStorage.getItem("sanaa_owner_pass")==="1"}catch(e){return false}}
+function maintBanner(){if(!MAINT||ownerPass())return;const d=document.createElement("div");d.id="maint";d.style.cssText="position:fixed;inset:0;z-index:2147483000;background:#facc15;color:#111;display:flex;align-items:center;justify-content:center;padding:26px;text-align:center;font-size:22px;font-weight:800;line-height:1.9;overflow:auto;box-shadow:inset 0 0 0 8px #eab308;white-space:pre-line";d.textContent=MAINT;["click","touchstart","touchend","mousedown","touchmove","wheel","keydown","contextmenu"].forEach(t=>d.addEventListener(t,e=>{e.stopPropagation();e.preventDefault()},{capture:true,passive:false}));document.body.appendChild(d);document.documentElement.style.overflow="hidden";document.body.style.overflow="hidden";const stop=e=>{e.stopPropagation();e.preventDefault()};["keydown","keypress","wheel","touchmove","scroll"].forEach(t=>document.addEventListener(t,stop,{capture:true,passive:false}));if(document.activeElement&&document.activeElement.blur)document.activeElement.blur()}
 const EXAMS=28, QN=15, MCQN=10, ESSN=5, ESS_PTS=2, EXAM_SECONDS=25*60, TOTAL=MCQN+ESSN*ESS_PTS;
 const SETTINGS_DEFAULT={announce:"يوم الأحد 6 ديسمبر",published:false};
 const F=id=>FIELDS.find(f=>f.id===id);
@@ -1401,7 +1405,7 @@ setTimeout(async()=>{
 },900);
 setInterval(()=>{if(!me||document.hidden)return;if(me.president){syncNow().then(()=>ensurePresPub()).catch(()=>{})}else{syncAndEscrow().then(()=>retakeNotice()).catch(()=>{})}},45000);
 /* ================= الحائط: بوستات وصور على Supabase ================= */
-const SB={url:"",key:""};   // يتم ملؤها بعد إنشاء المشروع
+const SB={url:"https://krqhpqbhhmjalzryfhva.supabase.co",key:"sb_publishable_-UVPiMl-iJkPgH-r9JEw8Q_UW6is-vO"};
 let SBC=null,PRES_CODE=null;
 function sbReady(){return !!(SB.url&&SB.key)}
 let SB_LOAD=null;
