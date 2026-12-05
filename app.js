@@ -265,7 +265,7 @@ function boardRows(fid){
   if(db.pubres&&db.pubres.length){
     return db.pubres.filter(r=>fid==="general"||r.f===fid).map(r=>({name:r.n,s:r.s,t:r.t,m:r.m||0})).sort((x,y)=>y.s-x.s||x.t-y.t);
   }
-  const rows=[];Object.values(db.users).forEach(u=>{if(!u.name)return;
+  const rows=[];Object.entries(db.users).forEach(([kx,u])=>{if(!u.name||isJunk(kx,u))return;
     const cands=u.attempts.filter(a=>a.graded&&(released()||(me&&me.president))&&(fid==="general"||a.field===fid));
     if(!cands.length)return;
     const a=cands.sort((x,y)=>totalOf(y)-totalOf(x))[0];
@@ -1033,7 +1033,7 @@ async function pushReset(rv){
 }
 function pstPayload(){
   const g=[],md=[];
-  Object.values(db.users).forEach(u=>{if(!u.name)return;(u.attempts||[]).forEach(a=>{if(a.graded)g.push({n:u.name,f:a.field,x:a.exam,ts:a.ts,gr:a.graded,ov:a.mcqOv||null,mq:a.mcq||0,g:a.gAt||0})});(u.medals||[]).forEach(m=>md.push({n:u.name,t:m.type,f:m.field||"",ts:m.ts}))});
+  Object.entries(db.users).forEach(([kx,u])=>{if(!u.name||isJunk(kx,u))return;(u.attempts||[]).forEach(a=>{if(a.graded)g.push({n:u.name,f:a.field,x:a.exam,ts:a.ts,gr:a.graded,ov:a.mcqOv||null,mq:a.mcq||0,g:a.gAt||0})});(u.medals||[]).forEach(m=>md.push({n:u.name,t:m.type,f:m.field||"",ts:m.ts}))});
   return {v:1,g,md};
 }
 async function pushPresState(){
@@ -1297,7 +1297,7 @@ function gradesRows(){
 }
 function exportRows(){
   const out=[];
-  Object.values(db.users).forEach(u=>{if(!u.name)return;
+  Object.entries(db.users).forEach(([kx,u])=>{if(!u.name||isJunk(kx,u))return;
     (u.attempts||[]).forEach(a=>{if(!a.graded)return;
       const f=F(a.field);
       out.push({name:u.name,field:f?f.name:String(a.field),grade:sfmt(totalOf(a)),fi:FIELDS.findIndex(z=>z.id===a.field)});
