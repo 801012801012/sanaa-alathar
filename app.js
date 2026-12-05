@@ -338,12 +338,45 @@ function dRes(el){
   el.querySelectorAll("[data-sv]").forEach(b=>b.onclick=()=>{const [k,ix]=b.dataset.sv.split("|");const at=db.users[k].attempts[+ix];
     at.graded=[...el.querySelectorAll(`[data-g="${k}|${ix}"]`)].map(x=>+x.value);
     const ov=[];el.querySelectorAll(`[data-m^="${k}|${ix}|"]`).forEach(x=>{ov[+x.dataset.m.split("|")[2]]=x.value==="1"});at.mcqOv=ov.map(v=>!!v);
-    at.gAt=Date.now();DB.save(db);cloudGrade(memberKeyOf(k),at);pushGrade(db.users[k],at);(async()=>{try{await pushPresState()}catch(e){}})();dash()});
+    at.gAt=Date.now();
+    (async()=>{
+      const full=fullCodeOf(memberKeyOf(k));
+      const essay=(at.graded||[]).reduce((x,v)=>x+Number(v||0),0);
+      const tot=totalOf(at),auto=Number(at.mcq||0);
+      const ovr=(Math.abs(tot-(auto+essay))>0.001)?tot:null;
+      if(!full){toast("مش لاقي كود العضو على السيرفر، اضغط تحديث الأعضاء الأول");return}
+      const ok=await presWrite("التصحيح محصلش",'admin_grade_attempt',{p_code:PRES_CODE,p_member:full,p_field:at.field,p_essay:essay,p_override:ovr});
+      if(!ok)return;
+      DB.save(db);cloudGrade(memberKeyOf(k),at);pushGrade(db.users[k],at);(async()=>{try{await pushPresState()}catch(e){}})();
+      toast("اتحفظ على السيرفر · "+sfmt(tot)+"/"+TOTAL);dash();
+    })();});
 }
 function dMem(el){
-  const us=usersList();
-  el.innerHTML=`<div class="card"><h3>الأعضاء (${us.length}/28)</h3>${us.length?us.map(([k,u])=>`<div class="card"><b>${esc(u.name)}</b><div class="muted">أوسمة: ${u.medals.length}</div>${u.attempts.length?u.attempts.map((a,ix)=>`<div class="row"><span>${F(a.field).name}</span><button class="btn sm red" data-rs="${k}|${ix}">إعادة الامتحان</button></div>`).join(""):'<span class="muted">لم يبدأ</span>'}</div>`).join(""):'<p class="muted">لا يوجد أعضاء بعد</p>'}</div>`;
-  el.querySelectorAll("[data-rs]").forEach(b=>b.onclick=async()=>{if(!confirm("حذف المحاولة وإعادة إعطاء الامتحان للعضو؟"))return;const [k,ix]=b.dataset.rs.split("|");const U=db.users[k];const at=U&&U.attempts?U.attempts[+ix]:null;if(!at)return;cloudResetAttempt(memberKeyOf(k),at.field,at.ts);U.attempts.splice(+ix,1);db.resets=db.resets||[];const rv={name:U.name,id:memberKeyOf(k)||idOfName(U.name)||null,field:at.field,exam:at.exam||null,ts:at.ts||0,at:Date.now(),sent:false};db.resets.push(rv);DB.save(db);toast("تم إعادة الامتحان");dash();try{await pushReset(rv);rv.sent=true;DB.save(db)}catch(e){}});
+  el.innerHTML='<div class="card"><h3>الأعضاء</h3><p class="muted">جاري التحميل من السيرفر...</p></div>';
+  (async()=>{
+    let rows=[];
+    try{rows=await loadPresUsers()}
+    catch(e){el.innerHTML='<div class="card"><h3>الأعضاء</h3><p class="muted">تعذر التحميل من السيرفر: '+esc(e.message)+'</p><button class="btn" id="rty">حاول تاني</button></div>';const b=$("#rty");if(b)b.onclick=()=>dMem(el);return}
+    const fname=f=>{try{return F(f).name}catch(e){return f||""}};
+    el.innerHTML=`<div class="card"><h3>الأعضاء (${rows.length})</h3><p class="muted">القائمة من السيرفر</p></div>`+
+      rows.map(m=>`<div class="card"><div class="row"><b>${esc(m.name||"بدون اسم")}</b><span>${esc(m.grade_text||"—")}</span></div>
+        <div class="muted">${esc(fname(m.field))}${m.banned?" · محظور":""}</div>
+        <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
+          ${(m.grades||[]).map(g=>`<button class="btn sm red" data-rk="${esc(m.code)}" data-rf="${esc(g.field)}">إعادة ${esc(fname(g.field))}</button>`).join("")}
+          <button class="btn sm sec" data-bn="${esc(m.code)}" data-bv="${m.banned?0:1}">${m.banned?"فك الحظر":"حظر"}</button>
+        </div></div>`).join("");
+    el.querySelectorAll("[data-rk]").forEach(b=>b.onclick=async()=>{
+      if(!confirm("إعادة الامتحان للعضو؟"))return;
+      const ok=await presWrite("إعادة الامتحان محصلتش",'admin_retake',{p_code:PRES_CODE,p_member:b.dataset.rk,p_field:b.dataset.rf});
+      if(ok){toast("تم إعادة الامتحان على السيرفر");dMem(el)}
+    });
+    el.querySelectorAll("[data-bn]").forEach(b=>b.onclick=async()=>{
+      const ban=b.dataset.bv==="1";
+      if(!confirm(ban?"حظر العضو؟":"فك الحظر؟"))return;
+      const ok=await presWrite(ban?"الحظر محصلش":"فك الحظر محصلش",'admin_set_ban',{p_code:PRES_CODE,p_member:b.dataset.bn,p_banned:ban});
+      if(ok){toast(ban?"تم الحظر":"تم فك الحظر");dMem(el)}
+    });
+  })();
 }
 let qf="general";
 function dQ(el){
@@ -919,6 +952,9 @@ async function autoSend(u){
 }
 function medalName(id){const m=(window.MEDALS||[]).find(x=>x.id===id);return m?m.name:id}
 async function pushMedal(name,md){
+  {const ent=Object.entries(db.users).find(([kk,u])=>u.name===name);
+   const full=ent?fullCodeOf(ent[0]):null;
+   if(full){const ok=await presWrite("الوسام محصلش",'admin_grant_medal',{p_code:PRES_CODE,p_member:full,p_type:md.type,p_field:md.field||""});if(!ok)throw new Error("medal not saved")}}
   const id=idOfName(name);
   let k=id?await keyOfId(id):null,nm=false;
   if(!k){try{k=await aesKey(await nameRawKey(name));nm=true}catch(e){k=null}}
@@ -997,6 +1033,7 @@ async function pushGrade(u,a){
   return true;
 }
 async function publishResults(){
+  {const ok=await presWrite("نشر النتائج محصلش",'admin_publish_results',{p_code:PRES_CODE});if(!ok)return}
   const rows=[];
   Object.values(db.users).forEach(u=>{if(!u.name)return;(u.attempts||[]).forEach(a=>{if(a.graded)rows.push({n:u.name,f:a.field,s:totalOf(a),t:a.time||0,m:(u.medals||[]).length})})});
   const K=crypto.getRandomValues(new Uint8Array(32));
@@ -1310,6 +1347,24 @@ function sbH(ex){return Object.assign({apikey:SUPA_KEY,Authorization:"Bearer "+S
 async function claimPresCode(c){
   // one-time: the server hashes what he typed and stores it, only while nothing is set
   try{await fetch(SUPA_URL+"/rest/v1/rpc/admin_claim_code",{method:"POST",headers:sbH(),body:JSON.stringify({p_plain:c})})}catch(e){}
+}
+let MEMCODES={};
+async function presRpc(fn,args){
+  if(!PRES_CODE)throw new Error("سجّل دخول بالكود تاني عشان الحفظ على السيرفر");
+  const r=await fetch(SUPA_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:sbH(),body:JSON.stringify(args||{})});
+  const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+  if(!r.ok){const e=new Error((j&&j.message)||("rpc "+r.status));e.status=r.status;throw e}
+  return j;
+}
+async function loadPresUsers(){
+  const rows=await presRpc("admin_list_users",{p_code:PRES_CODE});
+  MEMCODES={};(rows||[]).forEach(m=>{if(m&&m.code)MEMCODES[m.code.slice(0,16)]=m.code});
+  return rows||[];
+}
+function fullCodeOf(k){return MEMCODES[k]||null}
+async function presWrite(label,fn,args){
+  try{await presRpc(fn,args);return true}
+  catch(e){toast(label+": "+e.message);return false}
 }
 async function sbRpc(fn,args){
   if(!cloudOn()||!MCODE)throw new Error("no code");
