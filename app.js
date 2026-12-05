@@ -1205,27 +1205,47 @@ function clipText(x,t,max){
 }
 function gradesCanvas(){
   const rows=exportRows();if(!rows.length)return null;
-  const W=1000, top=170, rh=62, pad=44;
-  const H=top+rh*rows.length+50;
+  const W=1000,pad=44,colName=440,colField=330,colGrade=W-2*pad-colName-colField;
+  const hh=72,rh=58,top=190;
+  const H=top+hh+rh*rows.length+24;
   const c=document.createElement("canvas");c.width=W;c.height=H;
   const x=c.getContext("2d");
   x.fillStyle="#fff";x.fillRect(0,0,W,H);
   x.direction="rtl";
-  // العنوان: اسم المبادرة والتاريخ فقط
-  x.fillStyle="#111";x.textAlign="center";x.font="bold 46px Cairo,Tahoma,Arial";
-  x.fillText("مبادرة صناع الأثر",W/2,74);
-  x.fillStyle="#666";x.font="30px Cairo,Tahoma,Arial";
-  x.fillText("نتائج الامتحانات — "+new Date().toLocaleDateString("ar-EG"),W/2,124);
-  x.fillStyle="#111";x.font="32px Cairo,Tahoma,Arial";
+  const school=(db.settings.school||"").trim();
+  const headTxt="نتائج مبادرة صناع الأثر"+(school?" — "+school:"");
+  x.fillStyle="#111";x.textAlign="center";x.font="bold 40px Cairo,Tahoma,Arial";
+  x.fillText(clipText(x,headTxt,W-2*pad),W/2,72);
+  x.fillStyle="#444";x.font="28px Cairo,Tahoma,Arial";
+  x.fillText(new Date().toLocaleDateString("ar-EG"),W/2,120);
+  const x0=pad,x1=W-pad;
+  const cName=x1, cField=x1-colName, cGrade=cField-colField;
+  // header band
+  x.fillStyle="#f2f2f2";x.fillRect(x0,top,x1-x0,hh);
+  x.fillStyle="#111";x.font="bold 32px Cairo,Tahoma,Arial";
+  x.textAlign="center";
+  x.fillText("الاسم",(cName+cField)/2,top+hh/2+11);
+  x.fillText("المجال",(cField+cGrade)/2,top+hh/2+11);
+  x.fillText("الدرجة",(cGrade+x0)/2,top+hh/2+11);
+  // rows
   rows.forEach((r,i)=>{
-    const y=top+i*rh;
-    x.textAlign="right";x.font="bold 32px Cairo,Tahoma,Arial";x.fillStyle="#111";
-    x.fillText(clipText(x,r.name,420),W-pad,y);
-    x.textAlign="center";x.font="30px Cairo,Tahoma,Arial";x.fillStyle="#333";
-    x.fillText(clipText(x,r.field,300),W/2,y);
-    x.textAlign="left";x.font="bold 32px Cairo,Tahoma,Arial";x.fillStyle="#111";
-    x.fillText(r.grade+"/"+TOTAL,pad,y);
+    const y=top+hh+i*rh;
+    x.textAlign="center";
+    x.fillStyle="#111";x.font="bold 31px Cairo,Tahoma,Arial";
+    x.fillText(clipText(x,r.name,colName-24),(cName+cField)/2,y+rh/2+11);
+    x.font="29px Cairo,Tahoma,Arial";x.fillStyle="#222";
+    x.fillText(clipText(x,r.field,colField-24),(cField+cGrade)/2,y+rh/2+11);
+    x.font="bold 31px Cairo,Tahoma,Arial";x.fillStyle="#111";
+    x.fillText(r.grade+"/"+TOTAL,(cGrade+x0)/2,y+rh/2+11);
   });
+  // borders
+  const yEnd=top+hh+rh*rows.length;
+  x.strokeStyle="#111";x.lineWidth=2;
+  x.strokeRect(x0,top,x1-x0,yEnd-top);
+  x.beginPath();x.moveTo(x0,top+hh);x.lineTo(x1,top+hh);x.stroke();
+  [cField,cGrade].forEach(cx=>{x.beginPath();x.moveTo(cx,top);x.lineTo(cx,yEnd);x.stroke()});
+  x.lineWidth=1;x.strokeStyle="#999";
+  rows.forEach((r,i)=>{const y=top+hh+(i+1)*rh;if(i<rows.length-1){x.beginPath();x.moveTo(x0,y);x.lineTo(x1,y);x.stroke()}});
   return c;
 }
 function gradesImage(){
@@ -1242,19 +1262,23 @@ function gradesPrint(){
   const rows=exportRows();if(!rows.length)return toast("مفيش نتائج لتصديرها");
   const w=window.open("","_blank");
   if(!w)return toast("المتصفح منع النافذة — استخدم تحميل الصورة");
-  const body=rows.map(r=>'<div class="r"><b>'+esc(r.name)+'</b><span class="f">'+esc(r.field)+'</span><span class="g">'+esc(r.grade)+'/'+TOTAL+'</span></div>').join("");
-  const h='<html dir="rtl"><head><meta charset="utf-8"><title>نتائج صناع الأثر</title><style>'+
+  const body=rows.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.field)+'</td><td>'+esc(r.grade)+'/'+TOTAL+'</td></tr>').join("");
+  const school=(db.settings.school||"").trim();
+  const headTxt="نتائج مبادرة صناع الأثر"+(school?" — "+school:"");
+  const h='<html dir="rtl"><head><meta charset="utf-8"><title>'+esc(headTxt)+'</title><style>'+
     'body{font-family:Cairo,Tahoma,Arial;padding:16px;color:#111}'+
-    'h1{font-size:19px;text-align:center;margin:0 0 2px}'+
-    'h2{font-size:12px;text-align:center;font-weight:400;color:#555;margin:0 0 14px}'+
-    '.r{display:flex;align-items:baseline;gap:8px;font-size:12.5px;padding:4px 0;border-bottom:1px solid #eee}'+
-    '.r b{flex:1;font-weight:600}.r .f{color:#333}.r .g{font-weight:700;min-width:46px;text-align:left}'+
-    '</style></head><body><h1>مبادرة صناع الأثر</h1><h2>نتائج الامتحانات — '+new Date().toLocaleDateString("ar-EG")+'</h2>'+body+'</body></html>';
+    'h1{font-size:19px;text-align:center;margin:0 0 3px}'+
+    'h2{font-size:12px;text-align:center;font-weight:400;color:#444;margin:0 0 12px}'+
+    'table{width:100%;border-collapse:collapse;font-size:12.5px}'+
+    'th,td{border:1px solid #111;padding:6px 8px;text-align:center}'+
+    'th{background:#eee;font-weight:700}td:first-child{font-weight:600}'+
+    '</style></head><body><h1>'+esc(headTxt)+'</h1><h2>'+new Date().toLocaleDateString("ar-EG")+'</h2>'+
+    '<table><thead><tr><th>الاسم</th><th>المجال</th><th>الدرجة</th></tr></thead><tbody>'+body+'</tbody></table></body></html>';
   w.document.write(h);w.document.close();setTimeout(()=>{try{w.print()}catch(e){}},500);
 }
 function dExport(el){
   el.innerHTML=`<div class="card"><h3>تصدير الدرجات</h3>
-  <label>العنوان اللي يظهر فوق الجدول (اسم المدرسة)</label>
+  <label>اسم المدرسة (يظهر في عنوان الجدول)</label>
   <input id="sc" value="${esc(db.settings.school||"")}" placeholder="مدرسة ... الإعدادية الثانوية بنين" style="text-align:right">
   <p class="muted">ملخص صغير: سطر لكل عضو — الاسم، المجال، الدرجة.</p>
   <button class="btn" id="dlimg">تحميل الجدول صورة JPG</button>
