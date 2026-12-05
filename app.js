@@ -186,7 +186,8 @@ function finish(){
   DB.save(db);
   active=null;localStorage.removeItem(AKEY);setNav("result");result(rec);
   (async()=>{let ok=0;
-    try{ok=await autoSend(user())}catch(e){}
+    try{if(me&&!me.president&&!me.qa){const up=await cloudPushAttempt(rec,user());if(up)ok=1}}catch(e){}
+    try{const ok2=await autoSend(user());if(ok2)ok=ok2}catch(e){}
     const el=document.getElementById("snt");
     if(el)el.textContent=ok?"تم إرسال نتيجتك للرئيس":"النتيجة محفوظة على تليفونك، وهتتبعت لوحدها أول ما تفتح الموقع (النت مش متاح دلوقتي)";
   })();
