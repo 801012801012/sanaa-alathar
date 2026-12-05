@@ -59,7 +59,7 @@ function setNav(cur){
   curPage=cur||"login";
   nav.innerHTML="";
   if(!me||cur==="exam")return;
-  const items=me.president?[["menu","الرئيسية"],["dash",me.admin?"الإدارة":"لوحة الرئيس"],["board","المتصدرين"],["settings","الإعدادات"]]:[["menu","الرئيسية"],["home","الاختبارات"],["board","المتصدرين"],["profile","ملفي"],["settings","الإعدادات"]];
+  const items=me.president?[["menu","الرئيسية"],["dash",me.admin?"الإدارة":"لوحة الرئيس"],["board","المتصدرين"],["settings","الإعدادات"]]:[["menu","الرئيسية"],["home","الاختبارات"],["profile","ملفي"],["settings","الإعدادات"]];
   if(sbReady())items.splice(items.length-1,0,["feed","الحائط"]);
   items.forEach(([k,t])=>{const b=document.createElement("button");b.textContent=t;if(k===cur)b.className="on";b.onclick=()=>go(k);nav.appendChild(b)});
 }
@@ -127,7 +127,7 @@ function menu(){
   ${me.president?"":'<button class="fld dark" data-go="home"><span class="n">›</span><span class="t">الاختبارات</span></button>'}
   ${secs.map(x=>`<button class="fld" data-sec="${x.id}"><span class="n">›</span><span class="t">${esc(x.title)}</span></button>`).join("")}
   ${me.president?"":'<button class="fld" data-go="profile"><span class="n">›</span><span class="t">ملفي الشخصي</span></button>'}
-  <button class="fld" data-go="board"><span class="n">›</span><span class="t">المتصدرين</span></button>${me.president?'<button class="fld dark" data-go="dash"><span class="n">›</span><span class="t">لوحة التحكم</span></button>':""}</div>`;
+  ${me.president?'<button class="fld" data-go="board"><span class="n">›</span><span class="t">المتصدرين</span></button>':""}${me.president?'<button class="fld dark" data-go="dash"><span class="n">›</span><span class="t">لوحة التحكم</span></button>':""}</div>`;
   app.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go));
   app.querySelectorAll("[data-sec]").forEach(b=>b.onclick=()=>go("section",b.dataset.sec));
 }
@@ -256,6 +256,7 @@ function settings(){
 }
 // ---------- leaderboard ----------
 function boardRows(fid){
+  if(!released()&&!(me&&me.president))return [];
   if(db.pubres&&db.pubres.length){
     return db.pubres.filter(r=>fid==="general"||r.f===fid).map(r=>({name:r.n,s:r.s,t:r.t,m:r.m||0})).sort((x,y)=>y.s-x.s||x.t-y.t);
   }
@@ -268,6 +269,11 @@ function boardRows(fid){
 }
 function board(fid){
   fid=typeof fid==="string"?fid:"general";
+  if(!(me&&me.president)&&!released()){
+    const u=user()||{attempts:[]},mine=(u.attempts||[]).filter(a=>a.graded);
+    app.innerHTML=`<div class="card"><h2>نتايجي</h2>${mine.length?`<table><tr><th>المجال</th><th>الدرجة</th><th>الوقت</th></tr>${mine.map(a=>`<tr><td>${F(a.field).name}</td><td>${sfmt(totalOf(a))}/${TOTAL}</td><td>${fmt(a.time)}</td></tr>`).join("")}</table>`:'<p class="muted">لسه ما فيش نتايج ليك.</p>'}<p class="muted">جدول المتصدرين بيتفتح بعد إعلان النتائج.</p></div>`;
+    return;
+  }
   const rows=boardRows(fid);
   app.innerHTML=`<div class="card"><h2>المتصدرين</h2><select id="bf">${FIELDS.map(f=>`<option value="${f.id}" ${f.id===fid?"selected":""}>${f.name}</option>`).join("")}</select>
   ${rows.length?`<table><tr><th>#</th><th>الاسم</th><th>الدرجة</th><th>الوقت</th><th>الأوسمة</th></tr>${rows.map((r,i)=>`<tr class="${i==0?"rank1":""}"><td>${i==0?"1":i==1?"2":i==2?"3":i+1}</td><td>${esc(r.name)}</td><td>${sfmt(r.s)}/${TOTAL}</td><td>${fmt(r.t)}</td><td>${r.m}</td></tr>`).join("")}</table>`:'<p class="muted">لسه ما فيش نتائج في المجال ده</p>'}</div>`;
@@ -750,7 +756,7 @@ function applyPubRes(pay){
   if(!pay)return;
   if(typeof pay.published==="boolean")db.settings.published=pay.published;
   if(typeof pay.announce==="string"&&pay.announce)db.settings.announce=pay.announce;
-  if(Array.isArray(pay.rows))db.pubres=pay.rows;
+  if(pay.published===true){if(Array.isArray(pay.rows))db.pubres=pay.rows}else{db.pubres=[]}
 }
 function importV2Attempt(id,name,pay){
   if(!pay||!pay.field)return 0;
@@ -1472,7 +1478,8 @@ async function cloudPull(){
     }
     try{const bd=await sbRpc("member_board",{p_code:MCODE,p_field:"general"});
       if(bd){db.settings.published=!!bd.published;
-        if(bd.published&&Array.isArray(bd.rows))db.pubres=bd.rows.map(r=>({n:r.name,s:Number(r.score||0),t:0,m:Number(r.medals||0)}));}
+        if(bd.published&&Array.isArray(bd.rows))db.pubres=bd.rows.map(r=>({n:r.name,s:Number(r.score||0),t:0,m:Number(r.medals||0)}));
+        else db.pubres=[];}
     }catch(e){}
     db.cloudAt=Date.now();DB.save(db);return n;
   }
