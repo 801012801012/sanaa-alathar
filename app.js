@@ -76,8 +76,8 @@ function login(){
   $("#go").onclick=async()=>{
     const c=$("#code").value.trim();if(!c)return;
     const h=await sha(c);
-    if(h===PRESIDENT_HASH){me={id:"president",hash:h,president:true};PRES_CODE=c;claimPresCode(c)}
-    else if(h===ADMIN_HASH){me={id:"admin",hash:h,president:true,admin:true};PRES_CODE=c;claimPresCode(c)}
+    if(h===PRESIDENT_HASH){me={id:"president",hash:h,president:true};PRES_CODE=c;claimPresCode(c);openPresSession(c)}
+    else if(h===ADMIN_HASH){me={id:"admin",hash:h,president:true,admin:true};PRES_CODE=c;claimPresCode(c);openPresSession(c)}
     else if(h===QA_HASH){me={id:"qa-demo",hash:h,president:false,qa:true}}
     else if(CODE_HASHES.includes(h)){me={id:h.slice(0,16),hash:h,president:false};MCODE=c}
     else{$("#err").textContent="الكود غير صحيح";return}
@@ -1344,6 +1344,16 @@ function dExport(el){
 const SUPA_URL="https://krqhpqbhhmjalzryfhva.supabase.co", SUPA_KEY="sb_publishable_-UVPiMl-iJkPgH-r9JEw8Q_UW6is-vO";
 const cloudOn=()=>!(me&&me.qa)&&/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(SUPA_URL)&&SUPA_KEY.length>40;
 function sbH(ex){return Object.assign({apikey:SUPA_KEY,Authorization:"Bearer "+SUPA_KEY,"Content-Type":"application/json"},ex||{})}
+const PSESS="sanaa_pres_session_v1";
+async function openPresSession(c){
+  try{
+    const r=await fetch(SUPA_URL+"/rest/v1/rpc/admin_open_session",{method:"POST",headers:sbH(),body:JSON.stringify({p_code:c})});
+    if(!r.ok)return null;
+    const t=(await r.text()).replace(/^"|"$/g,"");
+    if(!t)return null;
+    localStorage.setItem(PSESS,t);return t;
+  }catch(e){return null}
+}
 async function claimPresCode(c){
   // one-time: the server hashes what he typed and stores it, only while nothing is set
   try{await fetch(SUPA_URL+"/rest/v1/rpc/admin_claim_code",{method:"POST",headers:sbH(),body:JSON.stringify({p_plain:c})})}catch(e){}
@@ -1486,7 +1496,7 @@ function boot(){
 try{const s=JSON.parse(localStorage.getItem(SKEY));
   const presOk=!!(s&&s.president&&(s.hash===PRESIDENT_HASH||s.hash===ADMIN_HASH));
   const memOk=!!(s&&!s.president&&(CODE_HASHES.includes(s.hash)||(s.qa&&s.hash===QA_HASH)));
-  if(presOk){me={id:s.id,hash:s.hash,president:true,admin:s.hash===ADMIN_HASH}}
+  if(presOk){me={id:s.id,hash:s.hash,president:true,admin:s.hash===ADMIN_HASH};try{const t=localStorage.getItem(PSESS);if(t)PRES_CODE=t}catch(e){}}
   else if(memOk){me=s;if(me.qa)me={id:"qa-demo",hash:s.hash,qa:true};if(!db.users[me.id])db.users[me.id]={name:"",attempts:[],medals:[]}}
   else localStorage.removeItem(SKEY)}catch(e){}
 applyPrefs();maintBanner();
