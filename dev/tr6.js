@@ -1,0 +1,33 @@
+const cdp=require("/tmp/sanaa-alathar/dev/cdp2.js");
+const U=process.env.U, SHOT=process.env.SHOT||"/tmp/shots/resp", W=+(process.env.W||390), H=+(process.env.H||800);
+const mcqIds=[120,121,122,123,124,270,271,272,273,274];
+const qs=[],ans=[],ov=[];
+mcqIds.forEach((id,i)=>{qs.push({q:"سؤال "+(i+1)+" نص طويل شوية عشان نشوف الالتفاف",o:["إجابة "+(i+1),"الإجابة الصحيحة "+(i+1)],a:1,id});ans.push(1);ov.push(true)});
+[413,414].forEach((id,i)=>{qs.push({q:"مقال "+(i+1)+" نص طويل شوية عشان نشوف الالتفاف في الشاشات الصغيرة",essay:true,id});ans.push("نص إجابة الطالب")});
+const db={users:{u1:{name:"عبدالرحمن احمد عوض",attempts:[{field:"agri",exam:25,mcq:10,mcqOv:ov,graded:[2,2],gAt:Date.now()-90000,time:1284,cheats:0,ts:1796408973039,qs,ans,imported:true,sent:true,gsent:true}],medals:[],joined:1}},
+  content:{sections:[]},qedit:{},settings:{announce:"",published:true},keys:{},keymap:{}};
+cdp(async b=>{
+  await b.send("Page.enable");
+  await b.send("Emulation.setDeviceMetricsOverride",{width:W,height:H,deviceScaleFactor:2,mobile:true});
+  await b.go(U);await b.wait(600);
+  await b.ev("localStorage.clear();localStorage.setItem('sanaa_db_v1',"+JSON.stringify(JSON.stringify(db))+");localStorage.setItem('sanaa_session_v1',JSON.stringify({id:'president',hash:'t',president:true}));localStorage.setItem('sanaa_prefs',JSON.stringify({theme:'light'}))");
+  await b.go(U);await b.wait(2200);
+  await b.ev("window.scrollTo(0,0)");
+  await b.shot(SHOT+"-"+W+"-menu.png");
+  await b.ev("[...document.querySelectorAll('nav button')].find(x=>x.textContent.includes('لوحة')).click()");
+  await b.wait(1200);
+  await b.ev("[...document.querySelectorAll('[data-t]')].find(x=>x.textContent==='النتائج والتصحيح').click()");
+  await b.wait(1500);
+  await b.ev("[...document.querySelectorAll('#dbody details')].forEach(d=>d.open=true)");
+  await b.wait(400);
+  console.log("W",W,"overflowX:",await b.ev("document.documentElement.scrollWidth>document.documentElement.clientWidth"));
+  console.log("scrollW",await b.ev("document.documentElement.scrollWidth"),"clientW",await b.ev("document.documentElement.clientWidth"));
+  const navm=await b.ev(`(()=>{const n=document.querySelector('#nav');const h=document.querySelector('header');const m=document.querySelector('main');const nr=n.getBoundingClientRect(),hr=h.getBoundingClientRect(),mr=m.getBoundingClientRect();
+    const btns=[...n.querySelectorAll('button')].map(x=>{const r=x.getBoundingClientRect();return {t:x.textContent,w:Math.round(r.width),l:Math.round(r.left),r:Math.round(r.right),full:r.left>=nr.left-1&&r.right<=nr.right+1}});
+    return JSON.stringify({navScroll:n.scrollWidth,navClient:n.clientWidth,navTop:Math.round(nr.top),navBottom:Math.round(nr.bottom),headBottom:Math.round(hr.bottom),mainTop:Math.round(mr.top),overlapHeaderNav:nr.top<hr.top,btns})})()`);
+  console.log("LAYOUT",W,navm);
+  await b.shot(SHOT+"-"+W+"-grade.png");
+  await b.ev("[...document.querySelectorAll('nav button')].find(x=>x.textContent==='المتصدرين').click()");
+  await b.wait(900);
+  await b.shot(SHOT+"-"+W+"-board.png");
+}).catch(e=>{console.error("ERR",e.message);process.exit(1)});

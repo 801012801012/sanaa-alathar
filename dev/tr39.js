@@ -1,0 +1,24 @@
+const cdp=require("/tmp/sanaa-alathar/dev/cdp2.js");
+cdp(async b=>{
+  await b.send("Page.enable");
+  await b.send("Page.addScriptToEvaluateOnNewDocument",{source:"window.__err=[];window.addEventListener('error',e=>window.__err.push(String(e.message)));"});
+  const U=process.env.U, out={};
+  await b.go(U);await b.wait(1200);
+  await b.ev("localStorage.clear();localStorage.setItem('sanaa_prefs',JSON.stringify({theme:'light'}))");
+  await b.go(U);await b.wait(1600);
+  await b.ev("(()=>{const i=document.querySelector('#code');i.value='QA-0000-0001';i.dispatchEvent(new Event('input'));document.querySelector('#go').click()})()");
+  await b.wait(3000);
+  await b.ev("(()=>{const i=document.querySelector('#nm');if(!i)return;i.value='طالب تجربة الاختبار';i.dispatchEvent(new Event('input'));document.querySelector('#sv').click()})()");
+  await b.wait(2000);
+  out.memberNav=await b.ev("(()=>[...document.querySelectorAll('#nav button')].map(x=>x.textContent.trim()))()");
+  out.memberTiles=await b.ev("(()=>[...document.querySelectorAll('#app .fld .t')].map(x=>x.textContent.trim()))()");
+  out.menuHtmlHasBoard=await b.ev("document.querySelector('#app').innerHTML.includes('data-go=\"board\"')");
+  await b.shot("/downloads/member-nav.png");
+  await b.ev("localStorage.clear();localStorage.setItem('sanaa_prefs',JSON.stringify({theme:'light'}))");
+  await b.go(U);await b.wait(1600);
+  await b.ev("(()=>{const i=document.querySelector('#code');i.value='SYNTH-PRES-4';i.dispatchEvent(new Event('input'));document.querySelector('#go').click()})()");
+  await b.wait(3500);
+  out.presNav=await b.ev("(()=>[...document.querySelectorAll('#nav button')].map(x=>x.textContent.trim()))()");
+  out.err=await b.ev("window.__err||[]");
+  console.log(JSON.stringify(out,null,1));
+}).catch(e=>{console.error("ERR",e.message);process.exit(1)});

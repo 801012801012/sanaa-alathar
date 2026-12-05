@@ -1,0 +1,38 @@
+const cdp=require("/tmp/sanaa-alathar/dev/cdp2.js");
+const U=process.env.U, W=390, H=844;
+const CODE=process.env.TCODE||"TESTMEMBER1";
+const q=s=>String(s||"").replace(/\n+/g," | ").slice(0,140);
+cdp(async b=>{
+  await b.send("Page.enable");
+  await b.send("Emulation.setDeviceMetricsOverride",{width:W,height:H,deviceScaleFactor:2,mobile:true});
+  await b.go(U);await b.wait(500);
+  await b.ev(`window.__h=async function(){const enc=new TextEncoder();const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");const sha=async c=>hex(await crypto.subtle.digest("SHA-256",enc.encode("sanaa:"+c.toUpperCase())));return {hex,sha}}`);
+  const hash=await b.ev(`(async()=>{const h=await window.__h();return await h.sha(${JSON.stringify(CODE)})})()`);
+  const id=hash.slice(0,16);
+  await b.ev(`(()=>{localStorage.clear();const db={users:{${JSON.stringify(id)}:{name:"عضو تجريبي تجريبي",attempts:[],medals:[],joined:1}},content:{sections:[]},qedit:{},settings:{announce:"",published:false},keys:{},keymap:{}};localStorage.setItem("sanaa_db_v1",JSON.stringify(db))})()`);
+  await b.go(U);await b.wait(700);
+  await b.ev(`CODE_HASHES.push(${JSON.stringify(hash)})`);
+  await b.ev(`document.querySelector('#code').value=${JSON.stringify(CODE)};document.querySelector('#go').click()`);
+  await b.wait(8000);
+  await b.ev("const k=document.querySelector('#rkn');if(k)k.click();else{const c=document.querySelector('.modal .btn');if(c)c.click()}");
+  await b.wait(600);
+  await b.ev("[...document.querySelectorAll('[data-go]')].find(x=>x.dataset.go==='home').click()");
+  await b.wait(700);
+  await b.ev(`(()=>{const d=window.__sanaa.db();const u=d.users[${JSON.stringify(id)}];if(u)u.attempts=[];const k=document.querySelector('#modal');if(k)k.classList.add('hidden')})()`);
+  await b.ev("[...document.querySelectorAll('[data-f]')].find(x=>x.dataset.f==='agri').click()");
+  await b.wait(700);
+  await b.ev("document.querySelector('#st').click()");
+  await b.wait(1200);
+  for(let i=0;i<10;i++){await b.ev("const o=document.querySelectorAll('.opt')[0];if(o)o.click()");await b.wait(320)}
+  console.log("AT ESSAY:",q(await b.ev("document.querySelector('#app').innerText")));
+  console.log("HAS TEXTAREA:",await b.ev("!!document.querySelector('#es')"),"HAS PV:",await b.ev("!!document.querySelector('#pv')"));
+  await b.ev("document.querySelector('#es').value='إجابة محفوظة للاختبار المقالي'");
+  await b.shot("/tmp/shots/prev-essay.png");
+  await b.ev("document.querySelector('#pv').click()");
+  await b.wait(700);
+  console.log("BACK FROM ESSAY:",q(await b.ev("document.querySelector('#app').innerText")));
+  await b.ev("const n=document.querySelector('#nx2');if(n)n.click();else{const o=document.querySelectorAll('.opt')[0];if(o)o.click()}");
+  await b.wait(800);
+  console.log("FORWARD AGAIN:",q(await b.ev("document.querySelector('#app').innerText")));
+  console.log("TEXT PRESERVED:",await b.ev("(document.querySelector('#es')||{}).value||'(none)'"));
+}).catch(e=>{console.error("ERR",e.message);process.exit(1)});

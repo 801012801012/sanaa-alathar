@@ -1,0 +1,45 @@
+const cdp=require("/tmp/sanaa-alathar/dev/cdp2.js");
+const U=process.env.U, W=390,H=844;
+const CODE=process.env.TCODE||"TESTMEMBER1";
+const q=s=>String(s||"").replace(/\n+/g," | ").slice(0,220);
+cdp(async b=>{
+  await b.send("Page.enable");
+  await b.send("Emulation.setDeviceMetricsOverride",{width:W,height:H,deviceScaleFactor:2,mobile:true});
+  await b.go(U);await b.wait(500);
+  await b.ev(`window.__h=async function(){const enc=new TextEncoder();const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");const sha=async c=>hex(await crypto.subtle.digest("SHA-256",enc.encode("sanaa:"+c.toUpperCase())));return {hex,sha}}`);
+  const hash=await b.ev(`(async()=>{const h=await window.__h();return await h.sha(${JSON.stringify(CODE)})})()`);
+  const id=hash.slice(0,16);
+  await b.ev(`(()=>{localStorage.clear();const db={users:{${JSON.stringify(id)}:{name:"عضو تجريبي تجريبي",attempts:[],medals:[],joined:1}},content:{sections:[]},qedit:{},settings:{announce:"",published:false},keys:{},keymap:{}};localStorage.setItem("sanaa_db_v1",JSON.stringify(db))})()`);
+  await b.go(U);await b.wait(700);
+  await b.ev(`CODE_HASHES.push(${JSON.stringify(hash)})`);
+  await b.ev(`document.querySelector('#code').value=${JSON.stringify(CODE)};document.querySelector('#go').click()`);
+  await b.wait(8000);
+  await b.ev("const k=document.querySelector('#rkn');if(k)k.click();else{const c=document.querySelector('.modal .btn');if(c)c.click()}");
+  await b.wait(600);
+  console.log("NAV:",q(await b.ev("document.querySelector('#nav').innerText")));
+  await b.ev("[...document.querySelectorAll('#nav button')].find(x=>x.textContent==='الحائط').click()");
+  await b.wait(4500);
+  console.log("WALL:",q(await b.ev("document.querySelector('#app').innerText")));
+  await b.ev("document.querySelector('#fbody').value='أول بوست على حائط صناع الأثر — تجربة'");
+  await b.ev("document.querySelector('#fgo').click()");
+  await b.wait(6000);
+  console.log("AFTER:",q(await b.ev("document.querySelector('#app').innerText")));
+  const photo=await b.ev(`(async()=>{try{
+    const c=supabase.createClient('https://krqhpqbhhmjalzryfhva.supabase.co','sb_publishable_-UVPiMl-iJkPgH-r9JEw8Q_UW6is-vO');
+    const g=await c.auth.getSession();if(!g.data.session){const r=await c.auth.signInAnonymously();if(r.error)return 'auth:'+r.error.message}
+    const cv=document.createElement('canvas');cv.width=800;cv.height=500;const x=cv.getContext('2d');
+    x.fillStyle='#0b0b0c';x.fillRect(0,0,800,500);x.fillStyle='#facc15';x.font='bold 64px Cairo,Arial';x.textAlign='center';x.fillText('صناع الأثر',400,230);x.fillStyle='#fff';x.font='36px Cairo,Arial';x.fillText('صورة تجريبية',400,320);
+    const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.9));
+    const path='test/'+Date.now()+'.jpg';
+    const up=await c.storage.from('feed').upload(path,blob,{contentType:'image/jpeg'});
+    if(up.error)return 'up:'+up.error.message;
+    const ins=await c.from('posts').insert({author_name:'عضو تجريبي',body:'بوست بصورة',photo_path:path});
+    if(ins.error)return 'ins:'+ins.error.message;
+    return 'ok:'+path;
+  }catch(e){return 'ERR '+e.message}})()`);
+  console.log("PHOTO:",photo);
+  await b.ev("[...document.querySelectorAll('#nav button')].find(x=>x.textContent==='الحائط').click()");
+  await b.wait(4500);
+  console.log("IMGS:",await b.ev("JSON.stringify([...document.querySelectorAll('#app img')].map(i=>i.src.slice(0,80)))"));
+  await b.shot("/tmp/shots/wall-test.png");
+}).catch(e=>{console.error("ERR",e.message);process.exit(1)});

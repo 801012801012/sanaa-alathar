@@ -1,0 +1,30 @@
+const cdp=require("/tmp/sanaa-alathar/dev/cdp2.js");
+const U=process.env.U, SHOT=process.env.SHOT||"/tmp/shots/m360";
+const CODE=process.env.TCODE||"TESTMEMBER1";
+const NAME=process.env.TNAME||"عضو تجريبي تجريبي";
+cdp(async b=>{
+  await b.send("Page.enable");
+  await b.go(U);
+  await b.ev(`window.__h=async function(){const enc=new TextEncoder();const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");const sha=async c=>hex(await crypto.subtle.digest("SHA-256",enc.encode("sanaa:"+c.toUpperCase())));return {hex,sha}}`);
+  const hash=await b.ev(`(async()=>{const h=await window.__h();return await h.sha(${JSON.stringify(CODE)})})()`);
+  const id=hash.slice(0,16);
+  await b.ev(`(()=>{localStorage.clear();const db={users:{${JSON.stringify(id)}:{name:${JSON.stringify(NAME)},attempts:[],medals:[],joined:1}},content:{sections:[]},qedit:{},settings:{announce:"",published:false},keys:{},keymap:{}};localStorage.setItem("sanaa_db_v1",JSON.stringify(db))})()`);
+  await b.go(U);await b.wait(800);
+  await b.ev(`CODE_HASHES.push(${JSON.stringify(hash)})`);
+  await b.ev(`document.querySelector('#code').value=${JSON.stringify(CODE)};document.querySelector('#go').click()`);
+  await b.wait(9000);
+  await b.ev("const k=document.querySelector('#rkn');if(k)k.click();else{const c=document.querySelector('.modal #ok');if(c)c.click()}");
+  await b.wait(600);
+  await b.ev("document.querySelector('[data-go=\"home\"]').click()");
+  await b.wait(900);
+  await b.ev("document.querySelector('[data-f=\"agri\"]').click()");
+  await b.wait(900);
+  const started=await b.ev("!!document.querySelector('#st')");
+  console.log("START BTN:",started);
+  if(started){await b.ev("document.querySelector('#st').click()");await b.wait(2000)}
+  console.log("EXAM:",String(await b.ev("document.querySelector('#app').innerText")).slice(0,200).replace(/\n+/g," | "));
+  console.log("METRICS:",await b.ev(`(()=>{const h=document.querySelector('header').getBoundingClientRect();const n=document.querySelector('#nav');const nr=n?n.getBoundingClientRect():null;
+    const over=[...document.querySelectorAll('#app *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.right>document.documentElement.clientWidth+1||r.left<-1)}).slice(0,5).map(e=>e.tagName+"."+(e.className||"").toString().slice(0,20));
+    return JSON.stringify({headH:Math.round(h.height),navH:nr?Math.round(nr.height):0,docW:document.documentElement.clientWidth,scrollW:document.documentElement.scrollWidth,over})})()`));
+  await b.shot(SHOT+"-exam.png");
+}).catch(e=>{console.error("ERR",e.message);process.exit(1)});

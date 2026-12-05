@@ -1,0 +1,26 @@
+const cdp=require("/tmp/sanaa-alathar/dev/cdp2.js");
+cdp(async b=>{
+  await b.send("Page.enable");
+  await b.send("Page.addScriptToEvaluateOnNewDocument",{source:"window.__err=[];window.addEventListener('error',e=>window.__err.push(String(e.message)));window.__toast=[];setInterval(()=>{const t=document.getElementById('toast');if(t&&t.textContent&&t.style.opacity==='1'&&window.__toast[window.__toast.length-1]!==t.textContent)window.__toast.push(t.textContent)},150);window.confirm=()=>true;"});
+  const U=process.env.U,out={};
+  const tab=async(t)=>b.ev("(()=>{const x=[...document.querySelectorAll('[data-t]')].find(y=>y.textContent.trim()==='"+t+"');if(!x)return 'no tab';x.click();return 'ok'})()");
+  await b.go(U);await b.wait(1500);await b.ev("localStorage.clear()");await b.go(U);await b.wait(1800);
+  await b.ev("(()=>{const i=document.querySelector('#code');i.value='SYNTH-PRES-4';i.dispatchEvent(new Event('input'));document.querySelector('#go').click()})()");
+  await b.wait(3500);
+  await b.ev("(()=>{const x=[...document.querySelectorAll('#nav button')].find(y=>/لوحة|الإدارة/.test(y.textContent));if(x)x.click()})()");
+  await b.wait(2500);
+  out.setTab=await tab('الإعدادات والأوسمة');await b.wait(1500);
+  out.pub=await b.ev("(()=>{const x=document.querySelector('#puball');if(!x)return 'no pub';x.click();return 'ok'})()");
+  await b.wait(4000);
+  out.memTab=await tab('الأعضاء');await b.wait(3500);
+  out.banBtns=await b.ev("document.querySelectorAll('[data-bn]').length");
+  out.ban=await b.ev("(()=>{const x=[...document.querySelectorAll('[data-bn]')].find(y=>y.dataset.bv==='1');if(!x)return 'no ban';x.click();return 'ok'})()");
+  await b.wait(3000);
+  out.unban=await b.ev("(()=>{const x=[...document.querySelectorAll('[data-bn]')].find(y=>y.dataset.bv==='0');if(!x)return 'no unban';x.click();return 'ok'})()");
+  await b.wait(3000);
+  out.retake=await b.ev("(()=>{const x=document.querySelector('[data-rk]');if(!x)return 'no retake';x.click();return 'ok'})()");
+  await b.wait(3000);
+  out.toasts=await b.ev("window.__toast.slice(-8)");
+  out.err=await b.ev("window.__err||[]");
+  console.log(JSON.stringify(out,null,1));
+}).catch(e=>{console.error("ERR",e.message);process.exit(1)});

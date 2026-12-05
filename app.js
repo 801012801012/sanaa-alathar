@@ -286,7 +286,7 @@ function dash(){
   const tabs=[["res","النتائج والتصحيح"],["rel","النتائج الواردة"],["imp","استيراد يدوي"],["mem","الأعضاء"],["q","الأسئلة"],["cnt","المحتوى"],["exp","تصدير الدرجات"],["set","الإعدادات والأوسمة"]];
   app.innerHTML=`<div class="card"><h2>${me.admin?"لوحة إدارة الموقع":"لوحة رئيس المبادرة"}</h2><div>${tabs.map(([k,t])=>`<button class="btn sm ${k===dtab?"":"sec"}" data-t="${k}">${t}</button>`).join(" ")}</div></div><div id="dbody"></div>`;
   app.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{dtab=b.dataset.t;dash()});
-  setTimeout(async()=>{let n=0;for(const uu of Object.values(db.users)){for(const md of (uu.medals||[])){if(md.sent)continue;try{await pushMedal(uu.name,md);n++}catch(e){}}}for(const uu of Object.values(db.users)){for(const at of (uu.attempts||[])){if(!at.graded||at.gsent)continue;try{if(await pushGrade(uu,at)){at.gsent=true;n++}}catch(e){}}}if(me&&me.president){try{await publishNames()}catch(e){}try{await pushPresState()}catch(e){}}for(const rv of (db.revoked||[])){if(rv.sent)continue;try{await pushRevoke(rv);n++}catch(e){}}for(const rs of (db.resets||[])){if(rs.sent)continue;try{await pushReset(rs);rs.sent=true;n++}catch(e){}}if(n)DB.save(db)},1200);
+  setTimeout(async()=>{let n=0;for(const uu of Object.values(db.users)){for(const md of (uu.medals||[])){if(md.sent||md.old)continue;try{await pushMedal(uu.name,md);n++}catch(e){}}}for(const uu of Object.values(db.users)){for(const at of (uu.attempts||[])){if(!at.graded||at.gsent||at.old)continue;try{if(await pushGrade(uu,at)){at.gsent=true;n++}}catch(e){}}}if(me&&me.president){try{await publishNames()}catch(e){}try{await pushPresState()}catch(e){}}for(const rv of (db.revoked||[])){if(rv.sent)continue;try{await pushRevoke(rv);n++}catch(e){}}for(const rs of (db.resets||[])){if(rs.sent)continue;try{await pushReset(rs);rs.sent=true;n++}catch(e){}}if(n)DB.save(db)},1200);
   setTimeout(async()=>{if(!cloudOn())return;try{const n=await cloudPull();if(n)({res:dRes,rel:dRelay,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,exp:dExport,set:dSet})[dtab]($("#dbody"))}catch(e){}},700);
   ({res:dRes,rel:dRelay,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,exp:dExport,set:dSet})[dtab]($("#dbody"));
 }
@@ -469,7 +469,7 @@ function dSet(el){
   $("#svs").onclick=()=>{db.settings.announce=$("#an").value.trim()||SETTINGS_DEFAULT.announce;db.settings.published=$("#pb").checked;DB.save(db);publishResults();dash()};
   const pba=$("#puball");if(pba)pba.onclick=async()=>{db.settings.announce=$("#an").value.trim()||SETTINGS_DEFAULT.announce;db.settings.published=true;DB.save(db);
     const n=await publishResults();const m=$("#pubm");if(m)m.textContent=n?("تم النشر — النتايج اتبعتت مشفرة لـ "+n+" عضو"):"مفيش أعضاء مفعّلين لسه — كل عضو يفتح الموقع مرة الأول، وبعدها اضغط نشر تاني";dash()};
-  const mgb=$("#mg");if(mgb)mgb.onclick=async()=>{const box=$("#mgm");if(box)box.textContent="جاري الدمج...";let r;try{r=mergeOldGrades()}catch(e){if(box)box.textContent="حصل خطأ: "+e.message;return}let sent=0;for(const uu of Object.values(db.users)){for(const at of (uu.attempts||[])){if(!at.graded||at.gsent)continue;try{if(await pushGrade(uu,at)){at.gsent=true;sent++}}catch(e){}}}if(sent)DB.save(db);if(box)box.textContent="المحاولات: "+r.entries+" · اتدمج "+r.changed+" · اتشال "+r.dups+" تكرار · محاولات مصححة: "+r.graded+" · اتبعت للعضو: "+sent};
+  const mgb=$("#mg");if(mgb)mgb.onclick=async()=>{const box=$("#mgm");if(box)box.textContent="جاري الدمج...";let r;try{r=mergeOldGrades()}catch(e){if(box)box.textContent="حصل خطأ: "+e.message;return}let sent=0;for(const uu of Object.values(db.users)){for(const at of (uu.attempts||[])){if(!at.graded||at.gsent||at.old)continue;try{if(await pushGrade(uu,at)){at.gsent=true;sent++}}catch(e){}}}if(sent)DB.save(db);if(box)box.textContent="المحاولات: "+r.entries+" · اتدمج "+r.changed+" · اتشال "+r.dups+" تكرار · محاولات مصححة: "+r.graded+" · اتبعت للعضو: "+sent};
   const upc=$("#upc");if(upc)upc.onclick=async()=>{const m=$("#upcm");if(m)m.textContent="جاري الرفع...";const n=await cloudPushMine();if(m)m.textContent=n?("تم رفع "+n+" عنصر للسحابة"):"مفيش حاجة جديدة تترفع"};
   if(us.length)$("#aw").onclick=async()=>{const k=$("#mu").value;const uu=db.users[k];
     const md={type:$("#mt").value,field:$("#mf").value,ts:Date.now(),sent:false};
@@ -815,7 +815,7 @@ function mergeOldGrades(){
   // 1) any older copy of the data still sitting in this browser's storage
   const extra=[];
   try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!k||k===KEY||k===SKEY||k===AKEY||k===KEYSTORE||k===PRESSTORE)continue;if(k.indexOf("sanaa")<0)continue;const o=JSON.parse(localStorage.getItem(k));if(o&&o.users&&typeof o.users==="object")extra.push(o.users)}}catch(e){}
-  extra.forEach(us=>{for(const k in us){const u=us[k];if(!u||!u.name)continue;const key=keyForName(u.name);const U=db.users[key]||(db.users[key]={name:u.name,attempts:[],medals:[],joined:Date.now()});if(!U.name)U.name=u.name;U.attempts=U.attempts||[];(u.attempts||[]).forEach(a=>{const ex=U.attempts.find(z=>attSame(z,a));if(ex)mergeAttempt(ex,a);else{U.attempts.push(a);changed++}})}});
+  extra.forEach(us=>{for(const k in us){const u=us[k];if(!u||!u.name)continue;const key=keyForName(u.name);const U=db.users[key]||(db.users[key]={name:u.name,attempts:[],medals:[],joined:Date.now()});if(!U.name)U.name=u.name;U.attempts=U.attempts||[];(u.attempts||[]).forEach(a=>{const ex=U.attempts.find(z=>attSame(z,a));if(ex)mergeAttempt(ex,a);else{a.old=1;U.attempts.push(a);changed++}})}});
   // 2) one member showing up twice under slightly different spellings
   const groups={};
   for(const k in db.users){const u=db.users[k];if(!u||!u.name)continue;const n=looseName(u.name);(groups[n]=groups[n]||[]).push(k)}
@@ -1083,7 +1083,7 @@ async function pushGrade(u,a){
 async function publishResults(){
   {const ok=await presWrite("نشر النتائج محصلش",'admin_publish_results',{p_code:PRES_CODE});if(!ok)return}
   const rows=[];
-  Object.values(db.users).forEach(u=>{if(!u.name)return;(u.attempts||[]).forEach(a=>{if(a.graded)rows.push({n:u.name,f:a.field,s:totalOf(a),t:a.time||0,m:(u.medals||[]).length})})});
+  Object.values(db.users).forEach(u=>{if(!u.name)return;(u.attempts||[]).forEach(a=>{if(a.graded&&!a.old)rows.push({n:u.name,f:a.field,s:totalOf(a),t:a.time||0,m:(u.medals||[]).length})})});
   const K=crypto.getRandomValues(new Uint8Array(32));
   const kb=await aesKey(K);
   const env=await aesEnc(kb,{published:!!db.settings.published,announce:db.settings.announce||"",rows});

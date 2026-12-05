@@ -1,0 +1,27 @@
+const cdp=require("/tmp/sanaa-alathar/dev/cdp2.js");
+cdp(async b=>{
+  await b.send("Page.enable");
+  await b.send("Page.addScriptToEvaluateOnNewDocument",{source:"window.__err=[];window.addEventListener('error',e=>window.__err.push(String(e.message)));window.__toast=[];setInterval(()=>{const t=document.getElementById('toast');if(t&&t.textContent&&t.style.opacity==='1'&&window.__toast[window.__toast.length-1]!==t.textContent)window.__toast.push(t.textContent)},150);"});
+  const U=process.env.U,out={};
+  await b.go(U);await b.wait(800);await b.ev("localStorage.clear()");await b.go(U);await b.wait(1800);
+  await b.ev("(()=>{const i=document.querySelector('#code');i.value='SYNTH-PRES-4';i.dispatchEvent(new Event('input'));document.querySelector('#go').click()})()");
+  await b.wait(3500);
+  out.login=await b.ev("document.body.innerText.includes('الرئيسية')?'menu':'other'");
+  out.nav=await b.ev("(()=>{const x=[...document.querySelectorAll('#nav button')].find(y=>/لوحة|الإدارة/.test(y.textContent));if(!x)return 'no nav';x.click();return 'ok'})()");
+  await b.wait(2500);
+  out.tabs=await b.ev("[...document.querySelectorAll('[data-t]')].map(x=>x.textContent.trim())");
+  out.mem=await b.ev("(()=>{const x=[...document.querySelectorAll('[data-t]')].find(y=>y.textContent.trim()==='الأعضاء');if(!x)return 'no mem tab';x.click();return 'ok'})()");
+  await b.wait(3500);
+  out.memRows=await b.ev("document.body.innerText.includes('القائمة من السيرفر')");
+  await b.ev("(()=>{const d=window.__sanaa.db();const k='681b74e09a3c0a5e';const qs=[];for(let i=0;i<10;i++)qs.push({q:'سؤال '+(i+1),o:['أ','ب','ج','د'],a:0});for(let i=0;i<5;i++)qs.push({q:'سؤال مقالي '+(i+1),essay:true});const ans=[];for(let i=0;i<10;i++)ans.push(0);for(let i=0;i<5;i++)ans.push('إجابة الطالب '+i);d.users[k]={name:'عضو تجربة السادس',attempts:[{field:'general',exam:3,mcq:6,qs:qs,ans:ans,graded:null,time:300,cheats:0,ts:Date.now()}],medals:[]};return 1})()");
+  out.res=await b.ev("(()=>{const x=[...document.querySelectorAll('[data-t]')].find(y=>y.textContent.trim()==='النتائج والتصحيح');if(!x)return 'no res tab';x.click();return 'ok'})()");
+  await b.wait(1500);
+  out.selects=await b.ev("document.querySelectorAll('[data-g]').length");
+  out.setEssay=await b.ev("(()=>{const s=document.querySelector('[data-g]');if(!s)return 'none';s.value='2';s.dispatchEvent(new Event('change'));return s.value})()");
+  out.save=await b.ev("(()=>{const x=document.querySelector('[data-sv]');if(!x)return 'no save';x.click();return 'ok'})()");
+  await b.wait(4000);
+  out.toasts=await b.ev("window.__toast.slice(-5)");
+  out.local=await b.ev("(()=>{const d=window.__sanaa.db();const u=d.users['681b74e09a3c0a5e'];return u?u.attempts[0].graded:null})()");
+  out.err=await b.ev("window.__err||[]");
+  console.log(JSON.stringify(out,null,1));
+}).catch(e=>{console.error("ERR",e.message);process.exit(1)});

@@ -1,0 +1,21 @@
+const cdp=require("./cdp2.js");
+const U="https://801012801012.github.io/sanaa-alathar/index.html";
+const CODE=process.env.MCODE;
+cdp(async a=>{
+  await a.send("Page.enable");
+  await a.go(U+"?x="+Date.now());await a.ev("localStorage.clear()");await a.go(U+"?x="+Date.now());
+  await a.wait(1500);
+  await a.ev("document.querySelector('#code').value="+JSON.stringify(process.env.PRESCODE)+";document.querySelector('#go').click()");
+  await a.wait(4500);
+  await a.ev("document.querySelector('[data-go=dash]').click()");await a.wait(900);
+  await a.ev("document.querySelector('[data-t=rel]').click()");await a.wait(3000);
+  await a.ev("const e=document.querySelector('#mkc');if(e)e.scrollIntoView({block:'center'})");
+  await a.wait(600);
+  await a.shot("/downloads/shots/pres-keys-box.png");
+  await a.ev("document.querySelector('#mkc').value="+JSON.stringify(CODE)+";document.querySelector('#mkb').click()");
+  await a.wait(17000);
+  await a.ev("document.querySelector('[data-t=res]').click()");await a.wait(1500);
+  await a.shot("/downloads/shots/pres-results-live.png");
+  console.log("keys:",String(await a.ev("JSON.stringify(Object.values(window.__sanaa.db().keys||{}).map(v=>v.name))")));
+  console.log("users:",String(await a.ev("JSON.stringify(Object.values(window.__sanaa.db().users).map(u=>[u.name,(u.attempts||[]).length]))")));
+}).then(()=>process.exit(0)).catch(e=>{console.error("ERR",e.message);process.exit(1)});

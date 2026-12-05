@@ -1,0 +1,27 @@
+const cdp=require("/tmp/sanaa-alathar/dev/cdp2.js");
+cdp(async b=>{
+  await b.send("Page.enable");
+  await b.send("Page.addScriptToEvaluateOnNewDocument",{source:"window.__err=[];window.addEventListener('error',e=>window.__err.push(String(e.message)));"});
+  const U=process.env.U,out={};
+  const seed=async(o)=>b.ev("(()=>{localStorage.clear();localStorage.setItem('sanaa_db_v1',JSON.stringify({users:{m1:{name:'"+o.name+"',attempts:[],medals:[]}},content:{sections:[]},qedit:{},settings:{announce:'',published:false},keys:{},keymap:{}}));localStorage.setItem('sanaa_session_v1',JSON.stringify({id:'m1',hash:window.CODE_HASHES[0]}));})()");
+  await b.go(U);await b.wait(900);
+  await seed({name:'محمد احمد علي'});
+  await b.go(U);await b.wait(2200);
+  out.navLabels=await b.ev("[...document.querySelectorAll('#nav button')].map(x=>x.textContent)");
+  await b.ev("(()=>{const b=[...document.querySelectorAll('#nav button')].find(x=>x.textContent==='الإعدادات');if(b)b.click()})()");
+  await b.wait(900);
+  out.settings=await b.ev("(()=>{const s=[...document.querySelectorAll('.sw')];return{switches:s.length,native:[...document.querySelectorAll('input[type=checkbox]')].filter(i=>!i.closest('.sw')).length,size:s.map(x=>{const t=x.getBoundingClientRect();return[Math.round(t.width),Math.round(t.height)]})}})()");
+  await b.shot("/downloads/shots/qa23-settings.png");
+  await b.ev("modal('<h3>تجربة</h3><p>x</p>')");
+  out.modalOpen=await b.ev("!document.getElementById('modal').classList.contains('hidden')");
+  await b.ev("(()=>{const b=[...document.querySelectorAll('#nav button')].find(x=>x.textContent==='المتصدرين');if(b)b.click()})()");
+  await b.wait(700);
+  out.modalClosedOnNav=await b.ev("document.getElementById('modal').classList.contains('hidden')");
+  await seed({name:''});
+  await b.go(U);await b.wait(2000);
+  out.gatePage=await b.ev("document.body.innerText.includes('اكتب اسمك الثلاثي')");
+  out.gateGoHome=await b.ev("(()=>{go('home');return document.body.innerText.includes('اكتب اسمك الثلاثي')})()");
+  out.gateStartExam=await b.ev("(()=>{try{startField(FIELDS[0].id)}catch(e){return 'err:'+e.message}return document.body.innerText.includes('اكتب اسمك الثلاثي')})()");
+  out.err=await b.ev("window.__err||[]");
+  console.log(JSON.stringify(out,null,1));
+}).catch(e=>{console.error("ERR",e.message);process.exit(1)});

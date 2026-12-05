@@ -1,0 +1,22 @@
+const cdp=require("/tmp/sanaa-alathar/dev/cdp2.js");
+const U=process.env.U, SHOT=process.env.SHOT||"/tmp/shots/theme";
+cdp(async b=>{
+  await b.send("Page.enable");
+  await b.go(U);await b.wait(600);
+  await b.ev("localStorage.clear();localStorage.setItem('sanaa_prefs',JSON.stringify({theme:'dark'}));localStorage.setItem('sanaa_session_v1',JSON.stringify({id:'president',hash:'t',president:true}));localStorage.setItem('sanaa_db_v1',JSON.stringify({users:{},content:{sections:[]},qedit:{},settings:{announce:'',published:false},keys:{},keymap:{}}))");
+  await b.go(U);await b.wait(2200);
+  console.log("THEME:",await b.ev("document.documentElement.getAttribute('data-theme')"));
+  console.log("BG:",await b.ev("getComputedStyle(document.body).backgroundColor"));
+  await b.shot(SHOT+"-menu-dark.png");
+  await b.ev("[...document.querySelectorAll('nav button')].find(x=>x.textContent==='الإعدادات').click()");
+  await b.wait(1200);
+  console.log("SETTINGS:",String(await b.ev("document.querySelector('#app').innerText")).slice(0,90).replace(/\n+/g," | "));
+  await b.shot(SHOT+"-set-dark.png");
+  await b.ev("document.querySelector('#th').click()");
+  await b.wait(800);
+  console.log("THEME AFTER TOGGLE:",await b.ev("document.documentElement.getAttribute('data-theme')"));
+  await b.shot(SHOT+"-set-light.png");
+  await b.ev("[...document.querySelectorAll('nav button')].find(x=>x.textContent==='الرئيسية').click()");
+  await b.wait(900);
+  await b.shot(SHOT+"-menu-light.png");
+}).catch(e=>{console.error("ERR",e.message);process.exit(1)});

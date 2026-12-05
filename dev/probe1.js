@@ -1,0 +1,24 @@
+const cdp=require("/tmp/sanaa-alathar/dev/cdp2.js");
+cdp(async b=>{
+  await b.send("Page.enable");
+  const U=process.env.U, out={};
+  await b.go(U);await b.wait(2000);
+  await b.ev("localStorage.clear();localStorage.setItem('sanaa_prefs',JSON.stringify({theme:'light'}))");
+  await b.go(U);await b.wait(1500);
+  await b.ev("(()=>{const i=document.querySelector('#code');i.value='QA-0000-0001';i.dispatchEvent(new Event('input'));document.querySelector('#go').click()})()");
+  await b.wait(2500);
+  await b.ev("(()=>{const i=document.querySelector('#nm');if(!i)return;i.value='طالب تجربة الاختبار';i.dispatchEvent(new Event('input'));document.querySelector('#sv').click()})()");
+  await b.wait(2000);
+  await b.ev("(()=>{const x=[...document.querySelectorAll('#nav button')].find(y=>y.textContent.trim()==='الاختبارات');if(x)x.click()})()");
+  await b.wait(1500);
+  out.tileHtml=await b.ev("(()=>{const f=document.querySelector('#app .fld');return f?f.outerHTML.slice(0,400):'none'})()");
+  out.dataAttrs=await b.ev("(()=>{const f=document.querySelector('#app .fld');return f?[...f.attributes].map(a=>a.name+'='+a.value):[]})()");
+  out.before=await b.ev("document.querySelector('#app').innerText.slice(0,120)");
+  out.clicked=await b.ev("(()=>{const f=document.querySelector('#app .fld');if(!f)return 'none';f.click();return 'clicked'})()");
+  await b.wait(1500);
+  out.after=await b.ev("document.querySelector('#app').innerText.slice(0,200)");
+  out.modal=await b.ev("(()=>{const m=document.querySelector('#modal');return m?(!m.classList.contains('hidden')?m.innerText.slice(0,120):'hidden'):'none'})()");
+  out.toast=await b.ev("(()=>{const t=document.getElementById('toast');return t?t.textContent:null})()");
+  out.innerBtn=await b.ev("(()=>{const f=document.querySelector('#app .fld');if(!f)return 'none';return f.querySelectorAll('*').length+' children; tag='+f.tagName})()");
+  console.log(JSON.stringify(out,null,1));
+}).catch(e=>{console.error("ERR",e.message);process.exit(1)});

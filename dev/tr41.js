@@ -1,0 +1,24 @@
+const cdp=require("/tmp/sanaa-alathar/dev/cdp2.js");
+cdp(async b=>{
+  await b.send("Page.enable");
+  await b.send("Page.addScriptToEvaluateOnNewDocument",{source:"window.__err=[];window.addEventListener('error',e=>window.__err.push(String(e.message)));"});
+  const U=process.env.U, out={};
+  await b.go(U);await b.wait(2500);
+  out.url=U;
+  out.ver=await b.ev("APPVER");
+  out.maintenanceShown=await b.ev("document.body.innerText.includes('تحت الصيانة')");
+  out.loginShown=await b.ev("!!document.querySelector('#code')");
+  out.title=await b.ev("document.querySelector('h1')?document.querySelector('h1').textContent.trim():null");
+  await b.shot("/downloads/live-login.png");
+  await b.ev("(()=>{const i=document.querySelector('#code');if(!i)return;i.value='QA-0000-0001';i.dispatchEvent(new Event('input'));document.querySelector('#go').click()})()");
+  await b.wait(3500);
+  await b.ev("(()=>{const i=document.querySelector('#nm');if(!i)return;i.value='طالب تجربة الاختبار';i.dispatchEvent(new Event('input'));document.querySelector('#sv').click()})()");
+  await b.wait(2500);
+  out.nav=await b.ev("(()=>[...document.querySelectorAll('#nav button')].map(function(x){return x.textContent.trim()}))()");
+  out.tiles=await b.ev("(()=>[...document.querySelectorAll('#app .fld .t')].map(function(x){return x.textContent.trim()}))()");
+  out.hasBoardTile=await b.ev("document.querySelector('#app').innerHTML.indexOf('data-go=\"board\"')>=0");
+  out.maintenanceShownAfter=await b.ev("document.body.innerText.includes('تحت الصيانة')");
+  await b.shot("/downloads/live-member.png");
+  out.err=await b.ev("window.__err||[]");
+  console.log(JSON.stringify(out,null,1));
+}).catch(e=>{console.error("ERR",e.message);process.exit(1)});
