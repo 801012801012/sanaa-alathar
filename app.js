@@ -1,6 +1,6 @@
 (function(){
 const $=s=>document.querySelector(s), app=$("#app"), nav=$("#nav");
-const MAINT="الموقع تحت الصيانة مؤقتاً\nبنعمل تحديث جذري للموقع، وهنرجع أقوى وأسرع\nمبادرة صناع الأثر · رئيس المبادرة: محمد إبراهيم عبدالخالق\nشكراً لصبركم";
+const MAINT="";
 function ownerPass(){try{const q=new URLSearchParams(location.search);
   if(q.get("owner")==="1"){localStorage.setItem("sanaa_owner_pass","1");return true}
   if(q.get("owner")==="0"){localStorage.removeItem("sanaa_owner_pass");return false}
@@ -335,6 +335,29 @@ function dRes(el){
    <div class="muted">الوقت ${fmt(a.time)} · مرات الخروج ${a.cheats||0}</div>
    <details><summary>مراجعة وتصحيح</summary>${a.qs.map((q,i)=>q.essay?`<div class="q" style="font-size:15px;margin-top:8px">${esc(q.q)}</div><div class="opt" style="white-space:pre-wrap">${esc(a.ans[i]||"لا يوجد إجابة")}</div><label>الدرجة من ${ESS_PTS}</label><select data-g="${a.k}|${a.ix}">${[0,0.5,1,1.5,2].map(n=>`<option value="${n}" ${a.graded&&Number(a.graded[i-MCQN])===n?"selected":""}>${n}</option>`).join("")}</select>`:`<div class="q" style="font-size:15px;margin-top:8px">${i+1}. ${esc(q.q)}</div><div class="muted">إجابة الطالب: ${a.ans[i]===null||a.ans[i]===undefined?"لا يوجد إجابة":esc(q.o[a.ans[i]])} · الصحيحة: ${esc(q.o[q.a])}</div><select data-m="${a.k}|${a.ix}|${i}"><option value="1" ${((a.mcqOv?a.mcqOv[i]:a.ans[i]===q.a))?"selected":""}>صح</option><option value="0" ${((a.mcqOv?a.mcqOv[i]:a.ans[i]===q.a))?"":"selected"}>غلط</option></select>`).join("")}
    <button class="btn sm" data-sv="${a.k}|${a.ix}">حفظ التصحيح</button></details></div>`).join(""):'<p class="muted">لا توجد نتائج بعد</p>'}</div>`;
+  if(me&&me.president&&cloudOn()){
+    const box=document.createElement("div");el.appendChild(box);
+    (async()=>{try{
+      const papers=await presRpc("admin_papers",{p_code:PRES_CODE});
+      const have=new Set(all.map(x=>x.k+"|"+x.field));
+      const extra=(papers||[]).filter(p=>!have.has(String(p.member||"").slice(0,16)+"|"+p.field));
+      if(!extra.length){box.innerHTML='<div class="card"><h3>أوراق السيرفر</h3><p class="muted">كل الأوراق اللي على السيرفر ظاهرة فوق</p></div>';return}
+      box.innerHTML=`<div class="card"><h3>أوراق على السيرفر (${extra.length})</h3><p class="muted">من قاعدة البيانات — تصححها من أي جهاز</p></div>`+
+        extra.map((p,pi)=>{
+          const qs=(p.paper&&p.paper.qs)||[],ans=(p.paper&&p.paper.ans)||[];
+          const tot=(p.override!=null)?Number(p.override):(Number(p.auto||0)+Number(p.essay||0));
+          return `<div class="card"><div class="row"><b>${esc(p.name||("عضو "+String(p.member||"").slice(0,6)))}</b><span>${p.status==="graded"?sfmt(tot)+"/"+TOTAL:"لم يُصحح"}</span></div>`+
+            qs.map((q,i)=>q.essay?`<div class="q" style="font-size:15px;margin-top:8px">${esc(q.q)}</div><div class="opt" style="white-space:pre-wrap">${esc(ans[i]||"لا يوجد إجابة")}</div><label>الدرجة من ${ESS_PTS}</label><select data-sg="${pi}|${i}">${[0,0.5,1,1.5,2].map(n=>`<option value="${n}" ${p.status==="graded"&&Number((p.paper&&p.paper.graded&&p.paper.graded[i])||0)===n?"selected":""}>${n}</option>`).join("")}</select>`:"").join("")+
+            `<button class="btn sm" data-ssv="${pi}">حفظ التصحيح</button></div>`}).join("");
+      box.querySelectorAll("[data-ssv]").forEach(btn=>btn.onclick=async()=>{
+        const pi=+btn.dataset.ssv,p=extra[pi],qs=(p.paper&&p.paper.qs)||[];
+        let essay=0;
+        box.querySelectorAll(`[data-sg^="${pi}|"]`).forEach(x=>{if(qs[+x.dataset.sg.split("|")[1]]&&qs[+x.dataset.sg.split("|")[1]].essay)essay+=Number(x.value||0)});
+        const ok=await presWrite("التصحيح محصلش","admin_grade_attempt",{p_code:PRES_CODE,p_member:p.member,p_field:p.field,p_essay:essay});
+        if(ok){toast("اتحفظ على السيرفر");dash()}
+      });
+    }catch(e){box.innerHTML='<div class="card"><h3>أوراق السيرفر</h3><p class="muted">تعذر التحميل: '+esc(e.message)+'</p></div>'}})();
+  }
   el.querySelectorAll("[data-sv]").forEach(b=>b.onclick=()=>{const [k,ix]=b.dataset.sv.split("|");const at=db.users[k].attempts[+ix];
     at.graded=[...el.querySelectorAll(`[data-g="${k}|${ix}"]`)].map(x=>+x.value);
     const ov=[];el.querySelectorAll(`[data-m^="${k}|${ix}|"]`).forEach(x=>{ov[+x.dataset.m.split("|")[2]]=x.value==="1"});at.mcqOv=ov.map(v=>!!v);
@@ -1464,7 +1487,7 @@ async function cloudPull(){
 }
 function rowFor(a,u){return {member_key:me.id,member_name:(u&&u.name)||"",field:a.field,exam:a.exam||1,mcq:mcqOf(a)||0,graded:a.graded||null,mcq_ov:a.mcqOv||null,time:a.time||0,cheats:a.cheats||0,ts:a.ts||Date.now(),qs:a.qs||null,ans:a.ans||null,partial:!!a.partial,missing:a.missing||null,parts:a.parts||null}}
 async function cloudPushAttempt(a,u){if(!cloudOn()||!MCODE||!a)return false;
-  try{await sbRpc("member_submit",{p_code:MCODE,p_field:a.field,p_exam_no:a.exam||1,p_auto:a.mcq||0});a.cloud=true;DB.save(db);return true}
+  try{await sbRpc("member_submit",{p_code:MCODE,p_field:a.field,p_exam_no:a.exam||1,p_auto:a.mcq||0,p_paper:{qs:a.qs||[],ans:a.ans||[],mcq:a.mcq||0,time:a.time||0,cheats:a.cheats||0}});a.cloud=true;DB.save(db);return true}
   catch(e){if(e&&(e.status===409||/already submitted/i.test(e.message||""))){a.cloud=true;DB.save(db);return true}return false}}
 async function cloudPushMember(u){if(!cloudOn()||!MCODE||!u||!u.name)return false;try{await sbRpc("member_signup",{p_code:MCODE,p_name:u.name});return true}catch(e){return false}}
 async function cloudPushMedal(mk,u,m){if(!cloudOn()||!mk)return false;try{await sbUp("medals",[{member_key:mk,member_name:(u&&u.name)||"",type:m.type,field:m.field||"",ts:m.ts}],"member_key,type,ts");return true}catch(e){return false}}
