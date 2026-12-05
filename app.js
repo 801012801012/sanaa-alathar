@@ -87,6 +87,7 @@ function login(){
     localStorage.setItem(SKEY,JSON.stringify(me));
     if(!me.president&&!db.users[me.id])db.users[me.id]={name:"",attempts:[],medals:[],joined:Date.now()};
     DB.save(db);
+    if(!me.president&&!me.qa){try{touchMember(c)}catch(e){}}
     if(me.qa)toast("حساب تجربة: مفيش أي بيانات بتتحفظ على السيرفر");
     else if(!me.president&&!user().name){$("#err").textContent="جاري تحميل بياناتك...";try{await syncRetry(2)}catch(e){}}
     afterLogin();
@@ -1478,7 +1479,7 @@ async function cloudPull(){
       });
       (stt.medals||[]).forEach(m=>{if(!U.medals.some(x=>x.type===m.type&&x.ts===m.at))U.medals.push({type:m.type,field:m.field||"",ts:m.at})});
       for(const a of [...(U.attempts||[])]){
-        if(a.cloud)continue;
+        if(a.cloud||a.old)continue;
         const ok=await cloudPushAttempt(a,U);
         if(ok){const i=U.attempts.indexOf(a);if(i>=0)U.attempts.splice(i,1)}
       }
@@ -1522,6 +1523,16 @@ function rowFor(a,u){return {member_key:me.id,member_name:(u&&u.name)||"",field:
 async function cloudPushAttempt(a,u){if(!cloudOn()||!MCODE||!a)return false;
   try{await sbRpc("member_submit",{p_code:MCODE,p_field:a.field,p_exam_no:a.exam||1,p_auto:a.mcq||0,p_paper:{qs:a.qs||[],ans:a.ans||[],mcq:a.mcq||0,time:a.time||0,cheats:a.cheats||0}});a.cloud=true;DB.save(db);return true}
   catch(e){if(e&&(e.status===409||/already submitted/i.test(e.message||""))){a.cloud=true;DB.save(db);return true}return false}}
+async function touchMember(c){
+  if(!cloudOn()||!c)return false;
+  try{
+    const u=db.users[me.id];
+    const nm=(u&&u.name&&u.name.trim().split(/\s+/).filter(Boolean).length>=3)?u.name.trim():null;
+    const r=await sbRpc("member_touch",{p_code:c,p_name:nm});
+    if(r&&r.name&&u&&!u.name){u.name=r.name;DB.save(db)}
+    return true;
+  }catch(e){return false}
+}
 async function cloudPushMember(u){if(!cloudOn()||!MCODE||!u||!u.name)return false;try{await sbRpc("member_signup",{p_code:MCODE,p_name:u.name});return true}catch(e){return false}}
 async function cloudPushMedal(mk,u,m){if(!cloudOn()||!mk)return false;try{await sbUp("medals",[{member_key:mk,member_name:(u&&u.name)||"",type:m.type,field:m.field||"",ts:m.ts}],"member_key,type,ts");return true}catch(e){return false}}
 async function cloudRevokeMedal(mk,type,ts){if(!cloudOn()||!mk)return false;try{await sbDel("medals?member_key=eq."+enc(mk)+"&type=eq."+enc(type)+"&ts=eq."+ts);await sbUp("medal_revokes",[{member_key:mk,type,ts}],"member_key,type,ts");return true}catch(e){return false}}
