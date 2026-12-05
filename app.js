@@ -12,6 +12,10 @@ const F=id=>FIELDS.find(f=>f.id===id);
 async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("sanaa:"+s.toUpperCase()));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 // ---------- storage (local; cloud adapter plugs in here) ----------
 const KEY="sanaa_db_v1", SKEY="sanaa_session_v1", AKEY="sanaa_active_v1";
+// entries we created ourselves while building and testing. Only these are ever kept out of a send or a publish.
+const JUNK_NAMES=["هذا بوت ليس درجة شخص حقيقي","منة الله رأفت حسن","عضو تجربة الثاني","تجربة الموقع الأولى","طالب تجريبي للاختبار","طالب اختبار ثلاثة"];
+const JUNK_KEYS=["8412ae6d0958bab7b775d7dfc0d162f016f4944478b24c883426d7318fd1ca55"];
+function isJunk(k,u){const n=normName((u&&u.name)||"");if(n&&JUNK_NAMES.some(j=>normName(j)===n))return true;const kk=String(k||"").toLowerCase();return !!kk&&JUNK_KEYS.some(j=>j.indexOf(kk)===0)}
 const APPVER=(()=>{try{const s=(document.currentScript&&document.currentScript.src)||"";const m=s.match(/[?&]v=([A-Za-z0-9._-]+)/);return m?m[1]:""}catch(e){return ""}})();
 const QA_HASH="3eec17f803ea6a6bfe33b4d80712347500829de9e9703a50d00d80136947286a";
 function verCard(){return `<div class="card"><h3>إصدار الموقع</h3><div class="muted">الإصدار اللي شغال عندك دلوقتي: <b id="verNow">${esc(APPVER||"غير معروف")}</b></div><button class="btn sm sec" id="verChk">تحقق من آخر إصدار</button><div class="muted" id="verMsg"></div></div>`}
@@ -287,7 +291,7 @@ function dash(){
   const tabs=[["res","النتائج والتصحيح"],["rel","النتائج الواردة"],["imp","استيراد يدوي"],["mem","الأعضاء"],["q","الأسئلة"],["cnt","المحتوى"],["exp","تصدير الدرجات"],["set","الإعدادات والأوسمة"]];
   app.innerHTML=`<div class="card"><h2>${me.admin?"لوحة إدارة الموقع":"لوحة رئيس المبادرة"}</h2><div>${tabs.map(([k,t])=>`<button class="btn sm ${k===dtab?"":"sec"}" data-t="${k}">${t}</button>`).join(" ")}</div></div><div id="dbody"></div>`;
   app.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{dtab=b.dataset.t;dash()});
-  setTimeout(async()=>{let n=0;for(const uu of Object.values(db.users)){for(const md of (uu.medals||[])){if(md.sent||md.old)continue;try{await pushMedal(uu.name,md);n++}catch(e){}}}for(const uu of Object.values(db.users)){for(const at of (uu.attempts||[])){if(!at.graded||at.gsent||at.old)continue;try{if(await pushGrade(uu,at)){at.gsent=true;n++}}catch(e){}}}if(me&&me.president){try{await publishNames()}catch(e){}try{await pushPresState()}catch(e){}}for(const rv of (db.revoked||[])){if(rv.sent)continue;try{await pushRevoke(rv);n++}catch(e){}}for(const rs of (db.resets||[])){if(rs.sent)continue;try{await pushReset(rs);rs.sent=true;n++}catch(e){}}if(n)DB.save(db)},1200);
+  setTimeout(async()=>{let n=0;for(const [kk,uu] of Object.entries(db.users)){for(const md of (uu.medals||[])){if(md.sent)continue;try{await pushMedal(uu.name,md);n++}catch(e){}}}for(const uu of Object.values(db.users)){for(const at of (uu.attempts||[])){if(!at.graded||at.gsent||isJunk(kk,uu))continue;try{if(await pushGrade(uu,at)){at.gsent=true;n++}}catch(e){}}}if(me&&me.president){try{await publishNames()}catch(e){}try{await pushPresState()}catch(e){}}for(const rv of (db.revoked||[])){if(rv.sent)continue;try{await pushRevoke(rv);n++}catch(e){}}for(const rs of (db.resets||[])){if(rs.sent)continue;try{await pushReset(rs);rs.sent=true;n++}catch(e){}}if(n)DB.save(db)},1200);
   setTimeout(async()=>{if(!cloudOn())return;try{const n=await cloudPull();if(n)({res:dRes,rel:dRelay,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,exp:dExport,set:dSet})[dtab]($("#dbody"))}catch(e){}},700);
   ({res:dRes,rel:dRelay,imp:dImp,mem:dMem,q:dQ,cnt:dCnt,exp:dExport,set:dSet})[dtab]($("#dbody"));
 }
@@ -470,7 +474,7 @@ function dSet(el){
   $("#svs").onclick=()=>{db.settings.announce=$("#an").value.trim()||SETTINGS_DEFAULT.announce;db.settings.published=$("#pb").checked;DB.save(db);publishResults();dash()};
   const pba=$("#puball");if(pba)pba.onclick=async()=>{db.settings.announce=$("#an").value.trim()||SETTINGS_DEFAULT.announce;db.settings.published=true;DB.save(db);
     const n=await publishResults();const m=$("#pubm");if(m)m.textContent=n?("تم النشر — النتايج اتبعتت مشفرة لـ "+n+" عضو"):"مفيش أعضاء مفعّلين لسه — كل عضو يفتح الموقع مرة الأول، وبعدها اضغط نشر تاني";dash()};
-  const mgb=$("#mg");if(mgb)mgb.onclick=async()=>{const box=$("#mgm");if(box)box.textContent="جاري الدمج...";let r;try{r=mergeOldGrades()}catch(e){if(box)box.textContent="حصل خطأ: "+e.message;return}let sent=0;for(const uu of Object.values(db.users)){for(const at of (uu.attempts||[])){if(!at.graded||at.gsent||at.old)continue;try{if(await pushGrade(uu,at)){at.gsent=true;sent++}}catch(e){}}}if(sent)DB.save(db);if(box)box.textContent="المحاولات: "+r.entries+" · اتدمج "+r.changed+" · اتشال "+r.dups+" تكرار · محاولات مصححة: "+r.graded+" · اتبعت للعضو: "+sent};
+  const mgb=$("#mg");if(mgb)mgb.onclick=async()=>{const box=$("#mgm");if(box)box.textContent="جاري الدمج...";let r;try{r=mergeOldGrades()}catch(e){if(box)box.textContent="حصل خطأ: "+e.message;return}let sent=0;for(const [kk2,uu] of Object.entries(db.users)){for(const at of (uu.attempts||[])){if(!at.graded||at.gsent||isJunk(kk2,uu))continue;try{if(await pushGrade(uu,at)){at.gsent=true;sent++}}catch(e){}}}if(sent)DB.save(db);if(box)box.textContent="المحاولات: "+r.entries+" · اتدمج "+r.changed+" · اتشال "+r.dups+" تكرار · محاولات مصححة: "+r.graded+" · اتبعت للعضو: "+sent};
   const upc=$("#upc");if(upc)upc.onclick=async()=>{const m=$("#upcm");if(m)m.textContent="جاري الرفع...";const n=await cloudPushMine();if(m)m.textContent=n?("تم رفع "+n+" عنصر للسحابة"):"مفيش حاجة جديدة تترفع"};
   if(us.length)$("#aw").onclick=async()=>{const k=$("#mu").value;const uu=db.users[k];
     const md={type:$("#mt").value,field:$("#mf").value,ts:Date.now(),sent:false};
@@ -1081,10 +1085,14 @@ async function pushGrade(u,a){
   await postRecord({v:2,k:nm?"gname":"grade",id:id||"nm",iv:env.iv,ct:env.ct});
   return true;
 }
+function publishRows(){
+  const rows=[];
+  Object.entries(db.users).forEach(([k3,u])=>{if(!u.name)return;(u.attempts||[]).forEach(a=>{if(a.graded&&!isJunk(k3,u))rows.push({n:u.name,f:a.field,s:totalOf(a),t:a.time||0,m:(u.medals||[]).length})})});
+  return rows;
+}
 async function publishResults(){
   {const ok=await presWrite("نشر النتائج محصلش",'admin_publish_results',{p_code:PRES_CODE});if(!ok)return}
-  const rows=[];
-  Object.values(db.users).forEach(u=>{if(!u.name)return;(u.attempts||[]).forEach(a=>{if(a.graded&&!a.old)rows.push({n:u.name,f:a.field,s:totalOf(a),t:a.time||0,m:(u.medals||[]).length})})});
+  const rows=publishRows();
   const K=crypto.getRandomValues(new Uint8Array(32));
   const kb=await aesKey(K);
   const env=await aesEnc(kb,{published:!!db.settings.published,announce:db.settings.announce||"",rows});
@@ -1271,7 +1279,7 @@ function downloadMedal(u,m){
   x.font="28px Cairo,Tahoma,Arial";x.fillStyle="#444";x.fillText(new Date(m.ts).toLocaleDateString("ar-EG"),540,1270);
   c.toBlob(b=>{const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="وسام-صناع-الأثر.jpg";a.click()},"image/jpeg",.93);
 }
-window.__sanaa={db:()=>db,dec:relayDecrypt,pull:relayPull,topic:RELAY_TOPIC,grades:()=>gradesCanvas(),log:()=>logPull(),apply:m=>applyMsgs(m),arch:()=>archiveSync(),la:()=>lastArch,sync:()=>syncNow(),pi:()=>postInbox(),sre:()=>syncAndEscrow(),mk:()=>!!MKEY,pr:()=>!!PRES,ep:()=>ensurePresPub(),post:o=>postRecord(o),v1:p=>v1ToAttempt(p),nm:x=>normName(x),seen:()=>Object.keys(db.relaySeen||{}).length,pg:(u,a)=>pushGrade(u,a),pps:()=>pushPresState(),mg:()=>mergeOldGrades(),dsh:()=>dash()};
+window.__sanaa={db:()=>db,dec:relayDecrypt,pull:relayPull,topic:RELAY_TOPIC,grades:()=>gradesCanvas(),log:()=>logPull(),apply:m=>applyMsgs(m),arch:()=>archiveSync(),la:()=>lastArch,sync:()=>syncNow(),pi:()=>postInbox(),sre:()=>syncAndEscrow(),mk:()=>!!MKEY,pr:()=>!!PRES,ep:()=>ensurePresPub(),post:o=>postRecord(o),v1:p=>v1ToAttempt(p),nm:x=>normName(x),seen:()=>Object.keys(db.relaySeen||{}).length,pg:(u,a)=>pushGrade(u,a),pps:()=>pushPresState(),mg:()=>mergeOldGrades(),dsh:()=>dash(),pub:()=>publishRows()};
 // ---------- grades export ----------
 const SHORTF={general:"العام",recycle:"التدوير",tech:"التقنية",agri:"الزراعة",clean:"النظافة",writers:"الكُتاب",quran:"القرآن",recite:"القراءة",poets:"الشعراء",arts:"الفنون"};
 function gradesTitle(){return (db.settings.school||"").trim()||"مبادرة صناع الأثر"}
@@ -1479,7 +1487,7 @@ async function cloudPull(){
       });
       (stt.medals||[]).forEach(m=>{if(!U.medals.some(x=>x.type===m.type&&x.ts===m.at))U.medals.push({type:m.type,field:m.field||"",ts:m.at})});
       for(const a of [...(U.attempts||[])]){
-        if(a.cloud||a.old)continue;
+        if(a.cloud)continue;
         const ok=await cloudPushAttempt(a,U);
         if(ok){const i=U.attempts.indexOf(a);if(i>=0)U.attempts.splice(i,1)}
       }
