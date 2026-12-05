@@ -62,6 +62,7 @@ function setNav(cur){
   items.forEach(([k,t])=>{const b=document.createElement("button");b.textContent=t;if(k===cur)b.className="on";b.onclick=()=>go(k);nav.appendChild(b)});
 }
 function go(p,arg){if(active&&p!=="exam"){return}
+  if(me&&!me.president&&p!=="login"){const uu=user();if(!uu||!uu.name||!String(uu.name).trim()){askName();return}}
   setNav(p);({login,home,profile,board,dash,exam,result,menu,section,settings,feed})[p](arg)}
 function logout(){if(active)return;localStorage.removeItem(SKEY);me=null;go("login")}
 // ---------- login ----------
@@ -140,6 +141,7 @@ function home(){
 }
 function startField(fid){
   const u=user();
+  if(!u.name||!String(u.name).trim()){askName();return}
   if(u.attempts.find(a=>a.field===fid))return modal(`<h3>خلصت اختبار ${F(fid).name}</h3><p>مسموح بامتحان واحد في كل مجال.</p><button class="btn" onclick="closeModal()">تمام</button>`);
   if(!bankFor(fid).ready)return modal(`<h3>قريباً</h3><p>أسئلة ${F(fid).name} لسه بتتجهز.</p><button class="btn" onclick="closeModal()">تمام</button>`);
   const rt=(db.rst&&db.rst[fid])||null;
@@ -1376,7 +1378,12 @@ async function cloudPushMine(){
   return n;
 }
 // ---------- boot ----------
-try{const s=JSON.parse(localStorage.getItem(SKEY));if(s&&(s.president||CODE_HASHES.includes(s.hash))){me=s;if(!me.president&&!db.users[me.id])db.users[me.id]={name:"",attempts:[],medals:[]}}}catch(e){}
+try{const s=JSON.parse(localStorage.getItem(SKEY));
+  const presOk=!!(s&&s.president&&(s.hash===PRESIDENT_HASH||s.hash===ADMIN_HASH));
+  const memOk=!!(s&&!s.president&&CODE_HASHES.includes(s.hash));
+  if(presOk){me={id:s.id,hash:s.hash,president:true,admin:s.hash===ADMIN_HASH}}
+  else if(memOk){me=s;if(!db.users[me.id])db.users[me.id]={name:"",attempts:[],medals:[]}}
+  else localStorage.removeItem(SKEY)}catch(e){}
 applyPrefs();maintBanner();
 if(!me)login();
 else if(!resumeIfAny()){
