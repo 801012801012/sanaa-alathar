@@ -13,6 +13,7 @@ async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncod
 // ---------- storage (local; cloud adapter plugs in here) ----------
 const KEY="sanaa_db_v1", SKEY="sanaa_session_v1", AKEY="sanaa_active_v1";
 const APPVER=(()=>{try{const s=(document.currentScript&&document.currentScript.src)||"";const m=s.match(/[?&]v=([A-Za-z0-9._-]+)/);return m?m[1]:""}catch(e){return ""}})();
+const QA_HASH="3eec17f803ea6a6bfe33b4d80712347500829de9e9703a50d00d80136947286a";
 function verCard(){return `<div class="card"><h3>إصدار الموقع</h3><div class="muted">الإصدار اللي شغال عندك دلوقتي: <b id="verNow">${esc(APPVER||"غير معروف")}</b></div><button class="btn sm sec" id="verChk">تحقق من آخر إصدار</button><div class="muted" id="verMsg"></div></div>`}
 function wireVer(){const b=$("#verChk");if(!b)return;b.onclick=async()=>{const m=$("#verMsg");if(m)m.textContent="جاري التحقق...";try{const r=await fetch("index.html?x="+Date.now(),{cache:"no-store"});const t=await r.text();const mm=t.match(/app\.js\?v=([A-Za-z0-9._-]+)/);const latest=mm?mm[1]:"";if(!m)return;if(!latest){m.textContent="مش قادر أقرأ آخر إصدار";return}m.textContent=(latest===APPVER)?("عندك آخر إصدار ("+latest+")"):("فيه إصدار أحدث: "+latest+" — اقفل الصفحة وافتحها تاني عشان يتحمّل")}catch(e){if(m)m.textContent="مفيش نت دلوقتي، جرّب تاني"}}}
 
@@ -77,13 +78,15 @@ function login(){
     const h=await sha(c);
     if(h===PRESIDENT_HASH){me={id:"president",hash:h,president:true};PRES_CODE=c}
     else if(h===ADMIN_HASH){me={id:"admin",hash:h,president:true,admin:true};PRES_CODE=c}
+    else if(h===QA_HASH){me={id:"qa-demo",hash:h,president:false,qa:true}}
     else if(CODE_HASHES.includes(h)){me={id:h.slice(0,16),hash:h,president:false}}
     else{$("#err").textContent="الكود غير صحيح";return}
-    try{if(me.president){await initPresKeys();try{MRAW=await codeRawKey(c);MKEY=await aesKey(MRAW);localStorage.setItem(KEYSTORE,b64e(MRAW))}catch(e){}}else{await initMemberKey(c)}}catch(e){}
+    try{if(me.president){await initPresKeys();try{MRAW=await codeRawKey(c);MKEY=await aesKey(MRAW);localStorage.setItem(KEYSTORE,b64e(MRAW))}catch(e){}}else if(!me.qa){await initMemberKey(c)}}catch(e){}
     localStorage.setItem(SKEY,JSON.stringify(me));
     if(!me.president&&!db.users[me.id])db.users[me.id]={name:"",attempts:[],medals:[],joined:Date.now()};
     DB.save(db);
-    if(!me.president&&!user().name){$("#err").textContent="جاري تحميل بياناتك...";try{await syncRetry(2)}catch(e){}}
+    if(me.qa)toast("حساب تجربة: مفيش أي بيانات بتتحفظ على السيرفر");
+    else if(!me.president&&!user().name){$("#err").textContent="جاري تحميل بياناتك...";try{await syncRetry(2)}catch(e){}}
     afterLogin();
   };
 }
@@ -453,11 +456,13 @@ async function relayPost(text){
   throw last;
 }
 async function relayPost1(text){
+  if(me&&me.qa)return {};
   const r=await fetch("https://ntfy.sh/"+RELAY_TOPIC,{method:"POST",body:text});
   if(!r.ok)throw new Error("relay "+r.status);
   return r.json();
 }
 async function relayPull(){
+  if(me&&me.qa)return [];
   const r=await fetch("https://ntfy.sh/"+RELAY_TOPIC+"/json?poll=1&since=all");
   if(!r.ok)throw new Error("relay "+r.status);
   const txt=await r.text();
@@ -527,6 +532,7 @@ const LOG_URL=window.__SANAA_LOG_URL||"https://raw.githubusercontent.com/8010128
 const LOG_URLS=[LOG_URL,"https://cdn.jsdelivr.net/gh/801012801012/sanaa-alathar@data/log.jsonl"];
 let lastArch=0;
 async function logPull(){
+  if(me&&me.qa)return [];
   const out=[],seen={};
   for(const u of LOG_URLS){
     try{
@@ -585,6 +591,7 @@ async function syncAndEscrow(){
   try{await syncRetry(3);const u=user();if(u&&u.name&&MKEY){try{await autoSend(u)}catch(e){}}return await syncNow()}catch(e){return null}
 }
 async function archiveSync(){
+  if(me&&me.qa)return null;
   window.__archCalls=(window.__archCalls||0)+1;
   if(Date.now()-lastArch<120000)return null;
   lastArch=Date.now();
@@ -1297,9 +1304,10 @@ function dExport(el){
 }
 // ---------- cloud (Supabase shared database) ----------
 const SUPA_URL="__SUPA_URL__", SUPA_KEY="__SUPA_KEY__";
-const cloudOn=()=>/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(SUPA_URL)&&SUPA_KEY.length>40;
+const cloudOn=()=>!(me&&me.qa)&&/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(SUPA_URL)&&SUPA_KEY.length>40;
 function sbH(ex){return Object.assign({apikey:SUPA_KEY,Authorization:"Bearer "+SUPA_KEY,"Content-Type":"application/json"},ex||{})}
 async function sbReq(method,path,body,pref){
+  if(me&&me.qa)return {ok:true,status:200,json:async()=>[],text:async()=>""};
   const r=await fetch(SUPA_URL+"/rest/v1/"+path,{method,headers:sbH(pref?{Prefer:pref}:{}),body:body?JSON.stringify(body):undefined});
   if(!r.ok)throw new Error("cloud "+r.status);
   const t=await r.text();return t?JSON.parse(t):null;
@@ -1382,14 +1390,14 @@ async function cloudPushMine(){
 function boot(){
 try{const s=JSON.parse(localStorage.getItem(SKEY));
   const presOk=!!(s&&s.president&&(s.hash===PRESIDENT_HASH||s.hash===ADMIN_HASH));
-  const memOk=!!(s&&!s.president&&CODE_HASHES.includes(s.hash));
+  const memOk=!!(s&&!s.president&&(CODE_HASHES.includes(s.hash)||(s.qa&&s.hash===QA_HASH)));
   if(presOk){me={id:s.id,hash:s.hash,president:true,admin:s.hash===ADMIN_HASH}}
-  else if(memOk){me=s;if(!db.users[me.id])db.users[me.id]={name:"",attempts:[],medals:[]}}
+  else if(memOk){me=s;if(me.qa)me={id:"qa-demo",hash:s.hash,qa:true};if(!db.users[me.id])db.users[me.id]={name:"",attempts:[],medals:[]}}
   else localStorage.removeItem(SKEY)}catch(e){}
 applyPrefs();maintBanner();
 if(!me)login();
 else if(!resumeIfAny()){
-  if(me.president||!cloudOn())afterLogin();
+  if(me.president||me.qa||!cloudOn())afterLogin();
   else{
     app.innerHTML='<div class="card"><h3>جاري تحميل بياناتك</h3><p class="muted">لحظة واحدة...</p></div>';
     (async()=>{
