@@ -322,30 +322,22 @@ function normalizeAttempt(a){
   if(a.mcqOv)a.mcq=a.mcqOv.filter(Boolean).length;
   return 1;
 }
-function dRes(el){
-  try{let ch=0;usersList().forEach(([k,u])=>(u.attempts||[]).forEach(a=>{ch+=normalizeAttempt(a)}));if(ch){backupDB();DB.save(db)}}catch(e){}
-  const all0=[];usersList().forEach(([k,u])=>u.attempts.forEach(a=>all0.push(a)));
-  if(!all0.length){
-    el.innerHTML=`<div class="card"><h3>لسه مفيش نتائج ظاهرة</h3><p class="muted">اضغط الزر وهيجيب كل النتائج من الأرشيف المشفر لوحده. لو فتحت الموقع من واتساب أو متصفح تاني جرّب تفتحه من Chrome أو Safari.</p><button class="btn" id="rfa">تحديث من الأرشيف</button><div class="muted" id="rfm"></div></div>`;
-    const run=async()=>{const m=$("#rfm");if(m)m.textContent="جاري التحميل...";await refreshArchive();const n=usersList().reduce((x,[k,u])=>x+u.attempts.length,0);if(n)dash();else if(m)m.textContent="الأرشيف مفيهوش نتائج لسه أو النت ضعيف، جرّب تاني بعد شوية"};
-    $("#rfa").onclick=run;
-    if(!el.__auto){el.__auto=1;run()}
-    return;
-  }
-  const all=[];usersList().forEach(([k,u])=>u.attempts.forEach((a,ix)=>all.push({k,ix,name:u.name,...a})));
-  const pend=all.filter(a=>!a.graded);
-  el.innerHTML=`<div class="card"><h3>تصحيح (${pend.length} في الانتظار)</h3>${all.length?all.sort((a,b)=>b.ts-a.ts).map(a=>`<div class="card"><div class="row"><b>${esc(a.name)} · ${F(a.field).name} · امتحان ${a.exam}</b><span>${a.graded?sfmt(totalOf(a))+"/"+TOTAL:"لم يُصحح"}</span></div>${a.partial?`<div class="muted" style="color:#b45309">ناقص: وصل ${QN-(a.missing||[]).length} من ${QN} سؤال — الناقص مسجل (لا إجابة) لحد ما يتبعت</div>`:""}
-   <div class="muted">الوقت ${fmt(a.time)} · مرات الخروج ${a.cheats||0}</div>
-   <details><summary>مراجعة وتصحيح</summary>${a.qs.map((q,i)=>q.essay?`<div class="q" style="font-size:15px;margin-top:8px">${esc(q.q)}</div><div class="opt" style="white-space:pre-wrap">${esc(a.ans[i]||"لا يوجد إجابة")}</div><label>الدرجة من ${ESS_PTS}</label><select data-g="${a.k}|${a.ix}">${[0,0.5,1,1.5,2].map(n=>`<option value="${n}" ${a.graded&&Number(a.graded[i-MCQN])===n?"selected":""}>${n}</option>`).join("")}</select>`:`<div class="q" style="font-size:15px;margin-top:8px">${i+1}. ${esc(q.q)}</div><div class="muted">إجابة الطالب: ${a.ans[i]===null||a.ans[i]===undefined?"لا يوجد إجابة":esc(q.o[a.ans[i]])} · الصحيحة: ${esc(q.o[q.a])}</div><select data-m="${a.k}|${a.ix}|${i}"><option value="1" ${((a.mcqOv?a.mcqOv[i]:a.ans[i]===q.a))?"selected":""}>صح</option><option value="0" ${((a.mcqOv?a.mcqOv[i]:a.ans[i]===q.a))?"":"selected"}>غلط</option></select>`).join("")}
-   <button class="btn sm" data-sv="${a.k}|${a.ix}">حفظ التصحيح</button></details></div>`).join(""):'<p class="muted">لا توجد نتائج بعد</p>'}</div>`;
-  if(me&&me.president&&cloudOn()){
+function dResServer(el){
+  if(!(me&&me.president&&cloudOn()))return;
+  {
     const box=document.createElement("div");el.appendChild(box);
     (async()=>{try{
       const papers=await presRpc("admin_papers",{p_code:PRES_CODE});
-      const have=new Set(all.map(x=>x.k+"|"+x.field));
+      let gCard="";
+      try{
+        const rows=await presRpc("admin_list_users",{p_code:PRES_CODE});
+        const gr=[];(rows||[]).forEach(m=>(m.grades||[]).forEach(g=>gr.push({name:m.name,field:g.field,grade:g.grade,status:g.status})));
+        if(gr.length)gCard=`<div class="card"><h3>درجات على السيرفر (${gr.length})</h3>${gr.map(g=>`<div class="row" style="padding:7px 0;border-bottom:1px solid var(--line)"><span>${esc(g.name||"-")} · ${esc(F(g.field).name)}</span><span class="muted">${g.grade!=null?sfmt(g.grade)+"/"+TOTAL:"—"} · ${esc(g.status)}</span></div>`).join("")}</div>`;
+      }catch(e){gCard='<div class="card"><h3>درجات على السيرفر</h3><p class="muted">تعذر التحميل: '+esc(e.message)+'</p></div>'}
+      const all=[];usersList().forEach(([k,u])=>(u.attempts||[]).forEach(a=>all.push(Object.assign({k},a))));const have=new Set(all.map(x=>x.k+"|"+x.field));
       const extra=(papers||[]).filter(p=>!have.has(String(p.member||"").slice(0,16)+"|"+p.field));
-      if(!extra.length){box.innerHTML='<div class="card"><h3>أوراق السيرفر</h3><p class="muted">كل الأوراق اللي على السيرفر ظاهرة فوق</p></div>';return}
-      box.innerHTML=`<div class="card"><h3>أوراق على السيرفر (${extra.length})</h3><p class="muted">من قاعدة البيانات — تصححها من أي جهاز</p></div>`+
+      if(!extra.length){box.innerHTML=gCard+'<div class="card"><h3>أوراق السيرفر</h3><p class="muted">كل الأوراق اللي على السيرفر ظاهرة فوق</p></div>';return}
+      box.innerHTML=gCard+`<div class="card"><h3>أوراق على السيرفر (${extra.length})</h3><p class="muted">من قاعدة البيانات — تصححها من أي جهاز</p></div>`+
         extra.map((p,pi)=>{
           const qs=(p.paper&&p.paper.qs)||[],ans=(p.paper&&p.paper.ans)||[];
           const tot=(p.override!=null)?Number(p.override):(Number(p.auto||0)+Number(p.essay||0));
@@ -361,6 +353,25 @@ function dRes(el){
       });
     }catch(e){box.innerHTML='<div class="card"><h3>أوراق السيرفر</h3><p class="muted">تعذر التحميل: '+esc(e.message)+'</p></div>'}})();
   }
+}
+function dRes(el){
+  try{let ch=0;usersList().forEach(([k,u])=>(u.attempts||[]).forEach(a=>{ch+=normalizeAttempt(a)}));if(ch){backupDB();DB.save(db)}}catch(e){}
+  const all0=[];usersList().forEach(([k,u])=>u.attempts.forEach(a=>all0.push(a)));
+  if(!all0.length){
+    el.innerHTML=`<div class="card"><h3>لسه مفيش نتائج ظاهرة</h3><p class="muted">اضغط الزر وهيجيب كل النتائج من الأرشيف المشفر لوحده. لو فتحت الموقع من واتساب أو متصفح تاني جرّب تفتحه من Chrome أو Safari.</p><button class="btn" id="rfa">تحديث من الأرشيف</button><div class="muted" id="rfm"></div></div>`;
+    const run=async()=>{const m=$("#rfm");if(m)m.textContent="جاري التحميل...";await refreshArchive();const n=usersList().reduce((x,[k,u])=>x+u.attempts.length,0);if(n)dash();else if(m)m.textContent="الأرشيف مفيهوش نتائج لسه أو النت ضعيف، جرّب تاني بعد شوية"};
+    $("#rfa").onclick=run;
+    if(!el.__auto){el.__auto=1;run()}
+    dResServer(el);
+    return;
+  }
+  const all=[];usersList().forEach(([k,u])=>u.attempts.forEach((a,ix)=>all.push({k,ix,name:u.name,...a})));
+  const pend=all.filter(a=>!a.graded);
+  el.innerHTML=`<div class="card"><h3>تصحيح (${pend.length} في الانتظار)</h3>${all.length?all.sort((a,b)=>b.ts-a.ts).map(a=>`<div class="card"><div class="row"><b>${esc(a.name)} · ${F(a.field).name} · امتحان ${a.exam}</b><span>${a.graded?sfmt(totalOf(a))+"/"+TOTAL:"لم يُصحح"}</span></div>${a.partial?`<div class="muted" style="color:#b45309">ناقص: وصل ${QN-(a.missing||[]).length} من ${QN} سؤال — الناقص مسجل (لا إجابة) لحد ما يتبعت</div>`:""}
+   <div class="muted">الوقت ${fmt(a.time)} · مرات الخروج ${a.cheats||0}</div>
+   <details><summary>مراجعة وتصحيح</summary>${a.qs.map((q,i)=>q.essay?`<div class="q" style="font-size:15px;margin-top:8px">${esc(q.q)}</div><div class="opt" style="white-space:pre-wrap">${esc(a.ans[i]||"لا يوجد إجابة")}</div><label>الدرجة من ${ESS_PTS}</label><select data-g="${a.k}|${a.ix}">${[0,0.5,1,1.5,2].map(n=>`<option value="${n}" ${a.graded&&Number(a.graded[i-MCQN])===n?"selected":""}>${n}</option>`).join("")}</select>`:`<div class="q" style="font-size:15px;margin-top:8px">${i+1}. ${esc(q.q)}</div><div class="muted">إجابة الطالب: ${a.ans[i]===null||a.ans[i]===undefined?"لا يوجد إجابة":esc(q.o[a.ans[i]])} · الصحيحة: ${esc(q.o[q.a])}</div><select data-m="${a.k}|${a.ix}|${i}"><option value="1" ${((a.mcqOv?a.mcqOv[i]:a.ans[i]===q.a))?"selected":""}>صح</option><option value="0" ${((a.mcqOv?a.mcqOv[i]:a.ans[i]===q.a))?"":"selected"}>غلط</option></select>`).join("")}
+   <button class="btn sm" data-sv="${a.k}|${a.ix}">حفظ التصحيح</button></details></div>`).join(""):'<p class="muted">لا توجد نتائج بعد</p>'}</div>`;
+  dResServer(el);
   el.querySelectorAll("[data-sv]").forEach(b=>b.onclick=()=>{const [k,ix]=b.dataset.sv.split("|");const at=db.users[k].attempts[+ix];
     at.graded=[...el.querySelectorAll(`[data-g="${k}|${ix}"]`)].map(x=>+x.value);
     const ov=[];el.querySelectorAll(`[data-m^="${k}|${ix}|"]`).forEach(x=>{ov[+x.dataset.m.split("|")[2]]=x.value==="1"});at.mcqOv=ov.map(v=>!!v);
