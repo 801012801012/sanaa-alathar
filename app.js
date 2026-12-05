@@ -47,9 +47,10 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",
 const fmt=s=>Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
 function modal(html){const m=$("#modal");m.innerHTML='<div class="box">'+html+"</div>";m.classList.remove("hidden")}
 function closeModal(){$("#modal").classList.add("hidden")}
+function uiConfirm(msg){return new Promise(res=>{modal('<h3 style="margin:0 0 6px">'+esc(msg)+'</h3><div class="row" style="gap:10px;margin-top:8px"><button class="btn sec sm" id="uicn" style="flex:1">إلغاء</button><button class="btn sm" id="uicy" style="flex:1">تمام</button></div>');$("#uicn").onclick=()=>{closeModal();res(false)};$("#uicy").onclick=()=>{closeModal();res(true)}})}
 function toast(msg){
   let t=document.getElementById("toast");if(!t){t=document.createElement("div");t.id="toast";
-    t.style.cssText="position:fixed;left:12px;right:12px;bottom:18px;z-index:99;background:#0b6b3a;color:#fff;padding:12px 16px;border-radius:12px;font-size:15px;text-align:center;box-shadow:0 6px 20px #0003;opacity:0;transition:opacity .25s";document.body.appendChild(t)}
+    t.style.cssText="position:fixed;left:12px;right:12px;bottom:18px;z-index:99;background:#111;border:1px solid #ffffff2b;color:#fff;padding:12px 16px;border-radius:12px;font-size:15px;text-align:center;box-shadow:0 6px 20px #0003;opacity:0;transition:opacity .25s";document.body.appendChild(t)}
   t.textContent=msg;t.style.opacity="1";clearTimeout(window.__tt);window.__tt=setTimeout(()=>t.style.opacity="0",4500);
 }
 window.closeModal=closeModal;
@@ -64,13 +65,14 @@ function setNav(cur){
 }
 function go(p,arg){if(active&&p!=="exam"){return}
   if(me&&!me.president&&p!=="login"){const uu=user();if(!uu||!uu.name||!String(uu.name).trim()){askName();return}}
-  closeModal();setNav(p);({login,home,profile,board,dash,exam,result,menu,section,settings,feed})[p](arg)}
-function logout(){if(active)return;localStorage.removeItem(SKEY);me=null;go("login")}
+  closeModal();setNav(p);try{window.scrollTo(0,0)}catch(e){}({login,home,profile,board,dash,exam,result,menu,section,settings,feed})[p](arg)}
+function logout(){if(active)return;localStorage.removeItem(SKEY);me=null;go("login");try{window.scrollTo(0,0)}catch(e){}}
 // ---------- login ----------
 function login(){
   setNav();
   app.innerHTML=`<div class="card hero"><h1>صناع الأثر</h1><p class="muted">تسجيل الدخول إلى منصة الاختبارات<br>أدخل الكود الخاص بك</p>
-  <input id="code" dir="ltr" maxlength="12" placeholder="الكود" autocomplete="off"><div class="err" id="err"></div>
+  <label class="muted" for="code" style="display:block;margin-top:8px">الكود الخاص بك</label>
+  <input id="code" dir="ltr" maxlength="12" placeholder="الكود" autocomplete="off" aria-label="الكود الخاص بك"><div class="err" id="err"></div>
   <button class="btn" id="go">تسجيل الدخول</button></div>
   <div class="card"><h3>مجالات المبادرة</h3><div>${FIELDS.map(f=>`<span class="pill">${f.name}</span>`).join("")}</div></div>`;
   $("#go").onclick=async()=>{
@@ -108,7 +110,7 @@ function afterLogin(){
     (async()=>{try{await initPresKeys();await ensurePresPub();if(db.seenRst!=="v2m13"){db.relaySeen={};db.seenRst="v2m13";DB.save(db)}await syncNow()}catch(e){}})();
     return;
   }
-  if(!user().name)return askName();
+  if(!user()||!String(user().name||"").trim())return askName();
   go("menu");retakeNotice();
   (async()=>{try{await syncAndEscrow();const r=await syncNow();if(r&&(r.att||r.grade||r.medal||r.set))go("menu");retakeNotice()}catch(e){}})();
 }
@@ -119,6 +121,7 @@ function askName(){
 }
 // ---------- menu ----------
 function menu(){
+  if(!me.president&&(!user()||!String(user().name||"").trim()))return askName();
   const secs=db.content.sections;
   app.innerHTML=`<div class="card hero"><h1>القائمة الرئيسية</h1><p class="muted">رئيس المبادرة: محمد إبراهيم عبدالخالق</p></div><div class="grid">
   ${me.president?"":'<button class="fld dark" data-go="home"><span class="n">›</span><span class="t">الاختبارات</span></button>'}
@@ -226,7 +229,7 @@ function medalsHtml(u,canDl){
 }
 function profile(){
   const u=user();
-  app.innerHTML=`<div class="card hero"><div class="avatar">${esc(u.name.trim()[0]||"؟")}</div><h2>${esc(u.name)}</h2><p class="muted">عضو في مبادرة صناع الأثر</p><div class="stats"><div><b>${u.attempts.length}</b><span>اختبارات</span></div><div><b>${u.medals.length}</b><span>أوسمة</span></div><div><b>${FIELDS.length-u.attempts.length}</b><span>متبقية</span></div></div></div>
+  app.innerHTML=`<div class="card hero"><div class="avatar">${esc(u.name.trim()[0]||"؟")}</div><h2>${esc(u.name)}</h2><p class="muted">عضو في مبادرة صناع الأثر</p><div class="stats"><div><b>${u.attempts.length}</b><span>اختبارات</span></div><div><b>${u.medals.length}</b><span>أوسمة</span></div><div><b>${FIELDS.length-u.attempts.length}</b><span>مجالات متبقية</span></div></div></div>
   <div class="card"><h3>درجاتي</h3>${u.attempts.length?`<table><tr><th>المجال</th><th>الدرجة</th><th>الوقت</th></tr>${u.attempts.map(a=>`<tr><td>${F(a.field).name}</td><td>${released()&&a.graded?sfmt(totalOf(a))+"/"+TOTAL:"في انتظار التصحيح"}</td><td>${fmt(a.time)}</td></tr>`).join("")}</table>`:'<p class="muted">لسه ما بدأتش أي اختبار</p>'}</div>
   <div class="card"><h3>أوسمتي</h3>${medalsHtml(u,true)}</div>
   <div class="card"><h3>نتيجتك بتروح للرئيس لوحدها</h3><p class="muted">أول ما تفتح الموقع، أي نتيجة لسه ما اتبعتتش بتتبعت أوتوماتيك لرئيس المبادرة على النت، وتتشال نسخة الإجابات من تليفونك. لو حابب تتأكد، اضغط الزر.</p><button class="btn sec" id="sendres">تأكيد إرسال النتيجة</button></div>`;
@@ -248,7 +251,7 @@ function settings(){
   $("#bg").onchange=e=>{const q=JSON.parse(localStorage.getItem("sanaa_prefs")||"{}");q.big=e.target.checked;localStorage.setItem("sanaa_prefs",JSON.stringify(q));applyPrefs()};
   $("#th").onchange=e=>{const q=JSON.parse(localStorage.getItem("sanaa_prefs")||"{}");q.theme=e.target.checked?"dark":"light";localStorage.setItem("sanaa_prefs",JSON.stringify(q));applyPrefs()};
   const sv=$("#ssn");if(sv)sv.onclick=async()=>{const v=$("#sn").value.trim();if(v.split(/\s+/).filter(Boolean).length<3){$("#se").textContent="اكتب الاسم الثلاثي الحقيقي";return}user().name=v;DB.save(db);adoptNameEntry(v);const ok=await cloudPushMember(user());$("#se").textContent=ok?"تم الحفظ":"اتحفظ على التليفون، وهيترفع للسحابة أول ما النت يرجع"};
-  $("#lo").onclick=()=>{if(confirm("تسجيل الخروج؟"))logout()};
+  $("#lo").onclick=async()=>{if(await uiConfirm("تسجيل الخروج؟"))logout()};
   wireVer();
 }
 // ---------- leaderboard ----------
@@ -1598,7 +1601,7 @@ async function feed(){
   const u=user();
   app.innerHTML=`<div class="card hero"><h1>الحائط</h1><p class="muted">بوستات وصور من أعضاء مبادرة صناع الأثر</p></div>
   <div class="card"><h3>اكتب بوست</h3><textarea id="fbody" rows="3" placeholder="اكتب حاجة..." maxlength="2000"></textarea>
-  <div class="row" style="margin-top:10px"><input type="file" id="fpic" accept="image/*" style="flex:1"></div>
+  <label class="filebtn" for="fpic">إضافة صورة<input type="file" id="fpic" accept="image/*" hidden></label><span class="fname" id="fpname">مفيش صورة مختارة</span>
   <div class="err" id="ferr"></div><button class="btn" id="fgo">نشر</button></div>
   <div id="flist"><p class="muted">جاري التحميل...</p></div>`;
   if(!sbReady()){$("#flist").innerHTML='<div class="card"><p class="muted">الحائط لسه مش متفعّل</p></div>';return}
@@ -1622,6 +1625,7 @@ async function feed(){
       toast("اتحذف");load();
     });
   }
+  (()=>{const fp=$("#fpic"),nm=$("#fpname");if(fp&&nm)fp.onchange=()=>{nm.textContent=(fp.files&&fp.files[0]&&fp.files[0].name)||"مفيش صورة مختارة"}})();
   $("#fgo").onclick=async()=>{
     const body=$("#fbody").value.trim(),f=$("#fpic").files[0],err=$("#ferr");
     err.textContent="";
