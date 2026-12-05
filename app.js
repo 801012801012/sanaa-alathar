@@ -63,7 +63,7 @@ function setNav(cur){
 }
 function go(p,arg){if(active&&p!=="exam"){return}
   if(me&&!me.president&&p!=="login"){const uu=user();if(!uu||!uu.name||!String(uu.name).trim()){askName();return}}
-  setNav(p);({login,home,profile,board,dash,exam,result,menu,section,settings,feed})[p](arg)}
+  closeModal();setNav(p);({login,home,profile,board,dash,exam,result,menu,section,settings,feed})[p](arg)}
 function logout(){if(active)return;localStorage.removeItem(SKEY);me=null;go("login")}
 // ---------- login ----------
 function login(){
@@ -165,12 +165,12 @@ function exam(){
   <div class="bar" style="margin:10px 0"><i style="width:${a.i/QN*100}%"></i></div><div class="muted">سؤال ${a.i+1} من ${QN}${q.essay?" · مقالي":""} · امتحان رقم ${a.no+1}</div></div>
   <div class="card slide"><div class="q">${esc(q.q)}</div>${q.essay
     ?`<textarea id="es" rows="7" placeholder="اكتب إجابتك هنا بالتفصيل...">${esc(a.ans[a.i]||"")}</textarea><div class="muted">اكتب على الأقل جملتين</div>
-      <div class="row" style="gap:8px;margin-top:10px">${a.i>0?'<button class="btn sec sm" id="pv">السؤال السابق</button>':""}<button class="btn" id="nx">${a.i==QN-1?"تسليم الامتحان":"التالي"}</button></div>`
+      <div class="row steprow" style="gap:8px;margin-top:10px">${a.i>0?'<button class="btn sec sm" id="pv">السؤال السابق</button>':""}<button class="btn" id="nx">${a.i==QN-1?"تسليم الامتحان":"التالي"}</button></div>`
     :q.o.map((t,i)=>`<button class="opt ${a.ans[a.i]===i?"sel":""}" data-i="${i}">${esc(t)}</button>`).join("")+
-      `<div class="row" style="gap:8px;margin-top:12px">${a.i>0?'<button class="btn sec sm" id="pv">السؤال السابق</button>':""}${a.ans[a.i]!==undefined?`<button class="btn sm" id="nx2">${a.i==QN-1?"تسليم الامتحان":"التالي"}</button>`:""}</div>`}</div>`;
+      `<div class="row steprow" style="gap:8px;margin-top:12px">${a.i>0?'<button class="btn sec sm" id="pv">السؤال السابق</button>':""}${a.ans[a.i]!==undefined?`<button class="btn sm" id="nx2">${a.i==QN-1?"تسليم الامتحان":"التالي"}</button>`:""}</div>`}</div>`;
   const next=v=>{a.ans[a.i]=v;a.i++;persistActive();if(a.i>=QN)finish();else exam()};
   app.querySelectorAll(".opt").forEach(b=>b.onclick=()=>next(+b.dataset.i));
-  const nx=$("#nx");if(nx)nx.onclick=()=>{const v=$("#es").value.trim();if(v.length<10){alert("اكتب إجابة أطول");return}next(v)};
+  const nx=$("#nx");if(nx)nx.onclick=()=>{const v=$("#es").value.trim();if(v.length<10||v.split(/[.!?؟\n]+/).filter(x=>x.trim()).length<2){toast("اكتب جملتين على الأقل");return}next(v)};
   const nx2=$("#nx2");if(nx2)nx2.onclick=()=>next(a.ans[a.i]);
   const pv=$("#pv");if(pv)pv.onclick=()=>{if(a.i<=0)return;if(q.essay)a.ans[a.i]=$("#es").value;a.i--;persistActive();exam()};
   clearInterval(timerId);timerId=setInterval(()=>{a.left--;const t=$("#tm");if(t)t.textContent=fmt(Math.max(a.left,0));if(a.left%5==0)persistActive();if(a.left<=0)finish()},1000);
@@ -206,6 +206,7 @@ function comeBack(){
   if(!active||!active._warn)return;
   const a=active;const rest=EXAMS-a.used.length;const no=pickExam(a.fid,a.used);
   const used=a.used.length>=EXAMS?[no]:[...a.used,no];
+  app.innerHTML="";
   modal(`<div class="warn"><h2>تحذير: خروج من الاختبار</h2><p>خروجك من الصفحة أثناء الاختبار بيدل إنك بتحاول تغش. تم تغيير امتحانك لامتحان مختلف تماماً بأسئلة جديدة.</p><button class="btn red" id="ok">فهمت، ابدأ الامتحان الجديد</button></div>`);
   $("#ok").onclick=()=>{closeModal();beginExam(a.fid,no,used,a.cheats+1)};
 }
@@ -236,7 +237,7 @@ function settings(){
   const nm=me.president?(me.admin?"مدير الموقع":"رئيس المبادرة: محمد إبراهيم عبدالخالق"):user().name;
   app.innerHTML=`<div class="card"><h2>الإعدادات</h2><div class="row"><div><b>${esc(nm)}</b><div class="muted">${me.president?"حساب إداري":"حساب عضو"}</div></div></div></div>
   ${me.president?"":`<div class="card"><h3>الاسم الثلاثي</h3><input id="sn" value="${esc(user().name)}" style="text-align:right"><div class="err" id="se"></div><button class="btn sm" id="ssn">حفظ الاسم</button></div>`}
-  <div class="card"><h3>العرض</h3><label class="row"><span>الوضع الليلي</span><input type="checkbox" id="th" style="width:28px;height:28px" ${themeNow()==="dark"?"checked":""}></label><label class="row" style="margin-top:10px"><span>تكبير الخط</span><input type="checkbox" id="bg" style="width:28px;height:28px" ${p.big?"checked":""}></label></div>
+  <div class="card"><h3>العرض</h3><label class="row"><span>الوضع الليلي</span><span class="sw"><input type="checkbox" id="th" ${themeNow()==="dark"?"checked":""}><span class="tr"></span></span></label><label class="row" style="margin-top:10px"><span>تكبير الخط</span><span class="sw"><input type="checkbox" id="bg" ${p.big?"checked":""}><span class="tr"></span></span></label></div>
   <div class="card"><h3>عن الموقع</h3><p class="muted">مبادرة صناع الأثر · منصة الاختبارات الإلكترونية<br>رئيس المبادرة: محمد إبراهيم عبدالخالق<br>الإصدار ${esc(APPVER||"1.0")}</p></div>
   ${verCard()}
   <button class="btn" id="lo">تسجيل الخروج</button>`;
@@ -1378,6 +1379,7 @@ async function cloudPushMine(){
   return n;
 }
 // ---------- boot ----------
+function boot(){
 try{const s=JSON.parse(localStorage.getItem(SKEY));
   const presOk=!!(s&&s.president&&(s.hash===PRESIDENT_HASH||s.hash===ADMIN_HASH));
   const memOk=!!(s&&!s.president&&CODE_HASHES.includes(s.hash));
@@ -1398,6 +1400,8 @@ else if(!resumeIfAny()){
     })();
   }
 }
+}
+setTimeout(boot,0);
 setTimeout(async()=>{
   if(me&&cloudOn()){
     try{
