@@ -27,6 +27,14 @@ const DB={
 };
 let db=DB.load(), me=null, MCODE=null;db.content=db.content||{sections:[{id:"rules",title:"لوائح المبادرة",items:[{t:"لائحة الاختبارات",b:"لكل عضو امتحان واحد في كل مجال. الخروج من صفحة الاختبار يُعد محاولة غش ويُستبدل الامتحان. تُصحَّح الأسئلة المقالية بمعرفة رئيس المبادرة."}]},{id:"news",title:"الأخبار",items:[{t:"إطلاق موقع الاختبارات",b:"تم إطلاق موقع مبادرة صناع الأثر للاختبارات الإلكترونية."}]},{id:"about",title:"عن المبادرة",items:[{t:"مبادرة صناع الأثر",b:"رئيس المبادرة: محمد إبراهيم عبدالخالق."}]}]};// migrate stored content that still carries the previous president name
 (function(){try{const P="محمد إبراهيم عبدالخالق",OLD="محمد ربيع عبد الخالق";let ch=false;(db.content.sections||[]).forEach(x=>(x.items||[]).forEach(i=>{["t","b"].forEach(k=>{if(typeof i[k]==="string"&&i[k].indexOf(OLD)>=0){i[k]=i[k].split(OLD).join(P);ch=true}})}));if(ch)DB.save(db)}catch(e){}})();
+const TOP_ROWS=[
+ {n:"كريم تامر محمد",f:"التكنولوجيا والبرمجيات",s:"20/20"},
+ {n:"أحمد بهاء الدين",f:"التكنولوجيا والبرمجيات",s:"20/20"},
+ {n:"عبدالرحمن أحمد عوض",f:"الزراعة",s:"20/20"},
+ {n:"طه شريف سليمان",f:"القرآن الكريم",s:"16.5/20"},
+ {n:"عمر عبد الله عبد النبي السيد",f:"القراءة والإلقاء",s:"16/20"}
+];
+(function(){try{const S=db.content.sections=db.content.sections||[];if(!S.some(x=>x.id==="top")){S.push({id:"top",title:"الأوائل على كل مهارة",items:TOP_ROWS.map(r=>({t:r.n+" — "+r.f+" — "+r.s,b:""}))});DB.save(db)}}catch(e){}})();
 db.qedit=db.qedit||{};db.settings=Object.assign({},SETTINGS_DEFAULT,db.settings||{}); // me={id,hash,president}
 function user(){return db.users[me.id]}
 // ---------- question bank ----------
@@ -78,7 +86,8 @@ function login(){
   <label class="muted" for="code" style="display:block;margin-top:8px">الكود الخاص بك</label>
   <input id="code" dir="ltr" maxlength="12" placeholder="الكود" autocomplete="off" aria-label="الكود الخاص بك"><div class="err" id="err"></div>
   <button class="btn" id="go">تسجيل الدخول</button></div>
-  <div class="card"><h3>مجالات المبادرة</h3><div>${FIELDS.map(f=>`<span class="pill">${f.name}</span>`).join("")}</div></div>`;
+  <div class="card"><h3>مجالات المبادرة</h3><div>${FIELDS.map(f=>`<span class="pill">${f.name}</span>`).join("")}</div></div>
+  <div class="card"><h3>الأوائل على كل مهارة</h3><p class="muted" style="margin-top:-2px">مدرسة المقطم الإعدادية الثانوية · 6 ديسمبر 2026</p>${TOP_ROWS.map(r=>`<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><span>${esc(r.n)} · ${esc(r.f)}</span><span style="font-weight:700">${esc(r.s)}</span></div>`).join("")}<p class="muted" style="margin-top:8px">كل واحد منهم مركز أول في مهارته</p></div>`;
   $("#go").onclick=async()=>{
     const c=$("#code").value.trim();if(!c)return;
     const h=await sha(c);
