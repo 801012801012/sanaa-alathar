@@ -346,15 +346,17 @@ function dResServer(el){
         if(gr.length)gCard=`<div class="card"><h3>درجات على السيرفر (${gr.length})</h3>${gr.map(g=>`<div class="row" style="padding:7px 0;border-bottom:1px solid var(--line)"><span>${esc(g.name||"-")} · ${esc(F(g.field).name)}</span><span class="muted">${g.grade!=null?sfmt(g.grade)+"/"+TOTAL:"—"} · ${esc(g.status)}</span></div>`).join("")}</div>`;
       }catch(e){gCard='<div class="card"><h3>درجات على السيرفر</h3><p class="muted">تعذر التحميل: '+esc(e.message)+'</p></div>'}
       const all=[];usersList().forEach(([k,u])=>(u.attempts||[]).forEach(a=>all.push(Object.assign({k},a))));const have=new Set(all.map(x=>x.k+"|"+x.field));
-      const extra=(papers||[]).filter(p=>!have.has(String(p.member||"").slice(0,16)+"|"+p.field));
+      const extra=(papers||[]).filter(p=>p.status==="submitted"||!have.has(String(p.member||"").slice(0,16)+"|"+p.field));
       if(!extra.length){box.innerHTML=gCard+'<div class="card"><h3>أوراق السيرفر</h3><p class="muted">كل الأوراق اللي على السيرفر ظاهرة فوق</p></div>';return}
-      box.innerHTML=gCard+`<div class="card"><h3>أوراق على السيرفر (${extra.length})</h3><p class="muted">من قاعدة البيانات — تصححها من أي جهاز</p></div>`+
+      const when=ms=>{try{return new Date(ms).toLocaleString("ar-EG",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}catch(e){return ""}};
+      box.innerHTML=gCard+`<div class="card"><h3>أوراق على السيرفر (${extra.length})</h3><p class="muted">من قاعدة البيانات — تفتحها وتصححها من أي جهاز</p></div>`+
         extra.map((p,pi)=>{
-          const qs=(p.paper&&p.paper.qs)||[],ans=(p.paper&&p.paper.ans)||[];
+          const qs=(p.paper&&p.paper.qs)||[],ans=(p.paper&&p.paper.ans)||[],gr=(p.paper&&p.paper.graded)||[];
           const tot=(p.override!=null)?Number(p.override):(Number(p.auto||0)+Number(p.essay||0));
-          return `<div class="card"><div class="row"><b>${esc(p.name||("عضو "+String(p.member||"").slice(0,6)))}</b><span>${p.status==="graded"?sfmt(tot)+"/"+TOTAL:"لم يُصحح"}</span></div>`+(p.name?"":'<div class="muted">الاسم لسه ما وصلش — هيتسجل أول ما العضو يدخل</div>')+
-            qs.map((q,i)=>q.essay?`<div class="q" style="font-size:15px;margin-top:8px">${esc(q.q)}</div><div class="opt" style="white-space:pre-wrap">${esc(ans[i]||"لا يوجد إجابة")}</div><label>الدرجة من ${ESS_PTS}</label><select data-sg="${pi}|${i}">${[0,0.5,1,1.5,2].map(n=>`<option value="${n}" ${p.status==="graded"&&Number((p.paper&&p.paper.graded&&p.paper.graded[i])||0)===n?"selected":""}>${n}</option>`).join("")}</select>`:"").join("")+
-            `<button class="btn sm" data-ssv="${pi}">حفظ التصحيح</button></div>`}).join("");
+          const label=p.named?esc(p.name):('بدون اسم · كود '+esc(p.code6||String(p.member||"").slice(0,6)));
+          const mcq=qs.map((q,i)=>q.essay?null:`<div class="row" style="padding:3px 0;font-size:14px"><span>${esc(q.q)}</span><span class="muted">${ans[i]==null?"ما اختارش":esc(((q.o||[])[ans[i]])||"-")} ${Number(ans[i])===Number(q.a)?"✔":"✘"}</span></div>`).filter(Boolean).join("");
+          const ess=qs.map((q,i)=>q.essay?`<div class="q" style="font-size:15px;margin-top:10px">${esc(q.q)}</div><div class="opt" style="white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word">${esc(ans[i]||"لا يوجد إجابة")}</div><label>الدرجة من ${ESS_PTS}</label><select data-sg="${pi}|${i}">${[0,0.5,1,1.5,2].map(n=>`<option value="${n}" ${(p.status==="graded"?Number(gr[i]||0):0)===n?"selected":""}>${n}</option>`).join("")}</select>`:"").join("");
+          return `<div class="card"><div class="row"><b>${label}</b><span>${p.status==="graded"?sfmt(tot)+"/"+TOTAL:"لم يُصحح"}</span></div><div class="muted">${esc(F(p.field).name)} · ${esc(when(p.at))} · تلقائي ${sfmt(Number(p.auto||0))}/${TOTAL}${p.named?"":" · الاسم ماوصلش"}</div>${mcq?'<div style="margin-top:8px">'+mcq+'</div>':''}${ess}${ess?'<button class="btn sm" data-ssv="'+pi+'">حفظ التصحيح</button>':''}</div>`}).join("");
       box.querySelectorAll("[data-ssv]").forEach(btn=>btn.onclick=async()=>{
         const pi=+btn.dataset.ssv,p=extra[pi],qs=(p.paper&&p.paper.qs)||[];
         let essay=0;const marks=new Array(qs.length).fill(null);

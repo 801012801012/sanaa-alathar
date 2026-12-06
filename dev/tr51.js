@@ -1,0 +1,24 @@
+const cdp=require("./cdp2.js");
+const fs=require("fs");
+const U=process.env.SITE||"http://127.0.0.1:8833/index.html";
+const PAPERS=fs.readFileSync("/tmp/papers.json","utf8");
+cdp(async b=>{
+  await b.send("Page.enable");await b.send("Network.enable");
+  await b.send("Network.setBlockedURLs",{urls:["*supabase.co*","*ntfy.sh*","*raw.githubusercontent.com*","*jsdelivr*"]});
+  await b.go(U);await b.wait(1600);
+  await b.ev(`(()=>{const P=${JSON.stringify(PAPERS)};window.fetch=async(u,o)=>{u=String(u);
+    if(u.indexOf('rpc/admin_papers')>=0)return{ok:true,status:200,text:async()=>P};
+    if(u.indexOf('rpc/admin_list_users')>=0)return{ok:true,status:200,text:async()=>'[]'};
+    return{ok:false,status:503,text:async()=>'{"message":"offline test"}'}};return 'stubbed'})()`);
+  await b.ev(`(()=>{const c=document.getElementById('code');if(!c)return 'no-input';c.value='PRES-TEST-99';document.getElementById('go').click();return 'sent'})()`);
+  await b.wait(2500);
+  console.log("after-login:",(await b.ev("document.body.innerText")).slice(0,160).replace(/\n/g,' '));
+  console.log("dash:",await b.ev(`(()=>{const el=document.querySelector('[data-go="dash"]');if(!el)return 'no-dash-btn';el.click();return 'clicked'})()`));
+  await b.wait(2200);
+  console.log("DASH TEXT:\n"+(await b.ev("document.body.innerText")).slice(0,700));
+  console.log("res:",await b.ev(`(()=>{const el=document.querySelector('[data-go="res"]')||[...document.querySelectorAll('[data-go]')].filter(e=>e.innerText&&e.innerText.indexOf('النتائج')>=0)[0];if(!el)return 'no-res-tile';el.click();return 'clicked:'+(el.innerText||'').trim().slice(0,24)})()`));
+  await b.wait(3000);
+  const t=await b.ev("document.body.innerText");
+  console.log("PAGE:\n"+t.slice(0,1500));
+  await b.shot("/downloads/shots/papers-open.png");
+}).then(()=>process.exit(0)).catch(e=>{console.error("ERR",e.message);process.exit(1)});
